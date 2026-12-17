@@ -22,7 +22,7 @@
       '<h2 class="panel__title" id="ew-title">Early warnings</h2>' +
       '<span class="panel__meta" id="ew-meta"></span>' +
     '</div>' +
-    '<p class="ew-lede">Still below the alert line today, but VIGIL-E expects these to become high-risk before closest approach.</p>' +
+    '<p class="ew-lede">Still below the alert line today. The early-warning model rates these as the most likely to become high-risk before closest approach.</p>' +
     '<div class="ew-list" id="ew-list"></div>';
   anchor.parentNode.insertBefore(panel, anchor);
 
