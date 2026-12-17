@@ -94,6 +94,14 @@
     <div class="panel case" id="case" hidden></div>
   </section>
 
+  <section class="watch-sec" id="accuracy" aria-labelledby="acc-title" hidden>
+    <div class="sec-head">
+      <h2 id="acc-title">How often is Kessler right?</h2>
+      <p>Each part is tested against something outside of it: stored records, real arrivals, official warnings, or mistakes planted on purpose.</p>
+    </div>
+    <div class="panel panel--flush" id="score"></div>
+  </section>
+
   <section class="watch-sec" id="past" aria-labelledby="past-title">
     <div class="sec-head"><h2 id="past-title">Earlier logs</h2></div>
     <div class="panel panel--flush past" id="past-list"><div class="empty">Loading…</div></div>
@@ -112,6 +120,7 @@
 <script src="js/format.js"></script>
 <script src="js/api.js"></script>
 <script src="js/watchkit.js"></script>
+<script src="js/accuracy.js"></script>
 <script src="js/watch.js"></script>
 <!-- charts/orbit/track/sim modules: the Kessler AI assistant's trajectory
      modal and open_simulator action work on every page -->

@@ -3,7 +3,8 @@
      marked (watchkit.js), the check's result, and what was fixed first.
    - Approach watch: open alerts with their distance chart.
    - Cases: real approaches replayed by the live rule, with a play button.
-   - Earlier logs, each with its own check. */
+   - Earlier logs, each with its own check.
+   The accuracy figures are in accuracy.js. */
 'use strict';
 
 (() => {
@@ -306,7 +307,7 @@
         '</div>' +
       '</div>' +
       (c.slug === 'cosmos-2612'
-        ? '<p class="case__note">An honest limit: the plane rule was added after studying this case, so this replay shows how the rule works, not how well it does on cases it has never seen. Its record on everything since July is below the open alerts.</p>' : '');
+        ? '<p class="case__note">An honest limit: the plane rule was added after studying this case, so this replay shows how the rule works, not how well it does on cases it has never seen. For that, see <a href="#accuracy">how often Kessler is right</a>.</p>' : '');
     box.hidden = false;
     playLabel(false);
     KWatch.distanceChart($('case-close'), {

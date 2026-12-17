@@ -115,6 +115,35 @@
 .case__ev--alert { stroke: var(--k-elevated); }
 .case__note { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--k-border); font-size: 13px; color: var(--k-text-3); max-width: 100ch; }
 
+/* --- how often is Kessler right? -------------------------------------------------------- */
+
+.score { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--k-border); overflow: hidden; border-radius: inherit; }
+.score__tile { display: flex; flex-direction: column; padding: 22px 24px 24px; background: var(--k-surface); }
+.score__fig { font-size: 38px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.score dt { margin-top: 6px; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.score__txt { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: var(--k-text-2); }
+@media (max-width: 980px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) {
+  .score { grid-template-columns: minmax(0, 1fr); }
+  .score__tile { padding: 18px 16px 20px; }
+}
+.score__more { border-top: 1px solid var(--k-border); }
+.score__more > summary { padding: 14px 24px; font-size: 13.5px; font-weight: 550; color: var(--k-accent); cursor: pointer; list-style: none; text-align: center; }
+.score__more > summary::-webkit-details-marker { display: none; }
+.score__more > summary:hover { background: var(--k-hover); }
+.acc-grid { columns: 2; column-gap: 40px; padding: 22px 24px 0; border-top: 1px solid var(--k-border); }
+@media (max-width: 980px) { .acc-grid { columns: 1; padding: 18px 16px 0; } }
+.acc { break-inside: avoid; padding-bottom: 32px; }
+.acc h3 { font-size: 16px; font-weight: 650; letter-spacing: -0.012em; }
+.acc p { margin: 4px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--k-text-2); }
+.acc .acc__at { margin: 8px 0 0; font-size: 12px; color: var(--k-text-3); }
+.acc .tbl-scroll { border: 1px solid var(--k-border); border-radius: 12px; overflow-x: auto; }
+.acc .tbl th, .acc .tbl td { height: 34px; padding: 6px 12px; font-size: 13px; white-space: normal; }
+.acc .tbl tr:last-child td { border-bottom: 0; }
+.acc-bar { display: inline-block; vertical-align: middle; width: 88px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--k-surface-3); overflow: hidden; }
+.acc-bar i { display: block; height: 100%; border-radius: 3px; background: var(--k-data-1); }
+.acc-pct { font-variant-numeric: tabular-nums; }
+
 /* --- earlier logs --------------------------------------------------------------------- */
 
 .past__item { border-bottom: 1px solid var(--k-grid); }
