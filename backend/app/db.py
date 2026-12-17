@@ -619,6 +619,18 @@ def set_meta(conn, key: str, value: str) -> None:
         conn.execute("INSERT INTO app_meta (key, value) VALUES (?, ?)", (key, value))
 
 
+def claim(conn, key: str, now: str, not_since: str) -> bool:
+    """Take the turn kept under `key`, unless someone took it after `not_since`
+    (ISO times, which sort as text). One statement decides, so two processes
+    asking at the same moment can't both get it."""
+    conn.execute("INSERT INTO app_meta (key, value) VALUES (?, '')"
+                 " ON CONFLICT (key) DO NOTHING", (key,))
+    cur = conn.execute("UPDATE app_meta SET value = ? WHERE key = ? AND value <= ?",
+                       (now, key, not_since))
+    conn.commit()
+    return bool(cur.rowcount)
+
+
 def get_db():
     """FastAPI dependency: one connection per request."""
     conn = get_conn()

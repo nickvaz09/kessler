@@ -162,6 +162,30 @@ def test_full_catalog_env_switch_upserts_spacetrack_records(
     conn.close()
 
 
+def test_full_catalog_is_downloaded_once_an_hour_at_most(
+        tmp_path, offline, monkeypatch, capsys):
+    """The turn is kept in the database: a second process asking at the same
+    moment screens the stored orbit data instead of downloading again."""
+    from backend.app.ingestion import spacetrack
+    monkeypatch.setenv("SPACETRACK_IDENTITY", "ops_user")
+    monkeypatch.setenv("SPACETRACK_PASSWORD", "hunter2-secret")
+    asked = []
+    monkeypatch.setattr(spacetrack, "fetch_full_catalog",
+                        lambda client=None: asked.append(1) or {})
+    conn = _make_conn(tmp_path / "hourly.db")
+    other = db.get_conn(tmp_path / "hourly.db")     # another process's connection
+    pipeline._upsert_full_catalog(conn)
+    pipeline._upsert_full_catalog(other)
+    assert len(asked) == 1
+    assert "using the stored orbit data" in capsys.readouterr().err
+    db.set_meta(conn, "spacetrack_catalog_at", "2026-07-21T00:00:00Z")
+    conn.commit()
+    pipeline._upsert_full_catalog(other)            # an hour later it may ask again
+    assert len(asked) == 2
+    conn.close()
+    other.close()
+
+
 def test_cli_full_catalog_flag(tmp_path, offline, monkeypatch, capsys):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "cli.db")

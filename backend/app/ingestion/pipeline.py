@@ -213,13 +213,22 @@ def _upsert_full_catalog(conn) -> int:
 
     Behind the same credentials gate as the CDM path (SPACETRACK_IDENTITY +
     SPACETRACK_PASSWORD); spacetrack is imported lazily.
-    Skips with a stderr note when creds are absent; fetch/upsert failures go
-    to stderr and are never fatal to the refresh.
+    Skips with a stderr note when creds are absent, and when the catalog was
+    downloaded less than SPACETRACK_CATALOG_MIN_AGE_H ago (their limit);
+    fetch/upsert failures go to stderr and are never fatal to the refresh.
     """
     if not (os.environ.get("SPACETRACK_IDENTITY")
             and os.environ.get("SPACETRACK_PASSWORD")):
         print("[pipeline] full catalog requested but SPACETRACK_IDENTITY /"
               " SPACETRACK_PASSWORD are not set — skipping", file=sys.stderr)
+        return 0
+    now = datetime.now(timezone.utc)
+    oldest = now - timedelta(hours=config.SPACETRACK_CATALOG_MIN_AGE_H)
+    if not db.claim(conn, "spacetrack_catalog_at", now.strftime(ISO_FMT),
+                    oldest.strftime(ISO_FMT)):
+        print("[pipeline] Space-Track catalog downloaded less than"
+              f" {config.SPACETRACK_CATALOG_MIN_AGE_H:g} h ago:"
+              " using the stored orbit data", file=sys.stderr)
         return 0
     try:
         from backend.app.ingestion import spacetrack

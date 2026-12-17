@@ -43,6 +43,10 @@ CELESTRAK_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
 CELESTRAK_BACKOFF_H = 6.0
 CELESTRAK_GROUP_MAX_AGE_H = 12.0
 CELESTRAK_UPDATE_H = 2.0      # without Space-Track: how often its data changes
+# Space-Track allows one full-catalog download an hour per account. The time of
+# the last one is kept in the database, so a second server, a script or a run of
+# manual refreshes can't go over it: they screen the orbit data already stored.
+SPACETRACK_CATALOG_MIN_AGE_H = 1.0
 
 # --- Watch list --------------------------------------------------------------
 # Beyond PRIMARY_GROUPS, Kessler screens every working satellite of these
