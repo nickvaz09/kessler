@@ -8,6 +8,7 @@
 <title>Kessler · Object</title>
 <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="%239aa8b8" stroke-width="1.4"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="%235c6875" stroke-width="1.4"/></g><circle cx="12" cy="12" r="1.3" fill="%239aa8b8"/><circle cx="19.2" cy="13.8" r="0.95" fill="%23dbe2ea"/></svg>'>
 <link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/watchkit.css">
 <link rel="stylesheet" href="css/pages/object.css">
 <link rel="stylesheet" href="css/simulator.css">
 <link rel="stylesheet" href="css/assistant.css">
@@ -18,6 +19,7 @@
   <a class="brand" href="/" aria-label="Kessler home"><svg class="brand-mark" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke-width="1.2"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="var(--k-mark-ring)"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="var(--k-mark-ring-2)"/></g><circle cx="12" cy="12" r="1.3" fill="var(--k-mark-ring)"/><circle cx="19.2" cy="13.8" r="0.95" fill="var(--k-mark-sat)"/></svg><span class="brand__word">Kessler</span></a>
   <nav class="topnav" aria-label="Primary">
     <a href="/">Overview</a>
+    <a href="/watch.html">Watch</a>
     <a href="/alerts.html">Alerts</a>
     <a href="/fleet.html">Fleet</a>
     <a href="/replay.html">Time Machine</a>
@@ -25,8 +27,6 @@
     <a href="/about.html">About</a>
   </nav>
   <div class="topbar__right">
-    <span id="hdr-status"></span>
-    <a class="wall-link" href="/wall.html">Ops wall</a>
     <span class="live-pill" id="live-pill" role="status"><span class="live-pill__dot"></span><span class="live-pill__text">Connecting…</span></span>
     <span id="utc-clock"></span>
     <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle appearance"></button>
@@ -66,6 +66,7 @@
 
   <div id="content" hidden>
     <header class="obj-hero" id="obj-head"></header>
+    <a class="obj-approach" id="obj-approach" hidden></a>
 
     <div class="stats obj-stats" id="obj-stats"></div>
     <!-- what the current storm does to this orbit (api/objects.py
@@ -107,6 +108,17 @@
           </div>
           <div class="panel__bd">
             <dl class="obj-kv" id="elements"></dl>
+          </div>
+        </section>
+        <!-- payloads in almost the same orbit (/objects/{id}/neighbors) -->
+        <section class="panel k-rise" style="--d: 140ms" id="near-panel" aria-labelledby="near-title" hidden>
+          <div class="panel__hd">
+            <h2 class="panel__title" id="near-title">In nearly the same orbit</h2>
+            <span class="panel__meta" id="near-meta"></span>
+          </div>
+          <div class="panel__bd">
+            <ul class="near" id="near-list"></ul>
+            <p class="obj-caption" id="near-note"></p>
           </div>
         </section>
       </div>
@@ -168,7 +180,7 @@
                   <th>Closest approach</th>
                   <th class="num">Miss distance</th>
                   <th class="num col-speed">Speed</th>
-                  <th class="num" title="Probability of collision (Pc)">Probability</th>
+                  <th class="num" title="Probability of collision (Pc)">Collision chance</th>
                   <th><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -252,12 +264,14 @@
   <span id="demo-flag" hidden>Includes demo conjunction messages</span>
   <span id="sl-auto" hidden></span>
   <span class="spacer"></span>
+  <a href="/wall.html">Ops wall</a>
   <span>Kessler</span>
 </footer>
 
 <script src="js/theme.js"></script>
 <script src="js/format.js"></script>
 <script src="js/api.js"></script>
+<script src="js/watchkit.js"></script>
 <script src="js/dropdown.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/orbit_plot.js"></script>

@@ -141,6 +141,10 @@
         <h1 class="obj-hero__name">${FMT.esc(obj.name)}</h1>
         <div class="obj-hero__meta">
           <span class="chip chip--type">${FMT.esc(typeLabel(obj.object_type))}</span>
+          ${obj.status && obj.object_type === 'PAYLOAD'
+            ? `<span class="chip ${obj.works ? 'chip--ok' : 'chip--plain'}">${FMT.esc(obj.status.charAt(0).toUpperCase() + obj.status.slice(1))}</span>` : ''}
+          ${obj.steers ? `<span class="who who--yes" title="Kessler has seen it change its own orbit${obj.steered_at ? `, last on ${FMT.esc(FMT.when(obj.steered_at))}` : ''}">Can steer</span>` : ''}
+          ${obj.owner_name ? `<span class="obj-id" title="Owner in the public satellite register"><span class="obj-id__k">Owner</span> ${FMT.esc(obj.owner_name)}</span>` : ''}
           <span class="obj-id" title="NORAD catalog number"><span class="obj-id__k">NORAD</span> <span class="code">${FMT.esc(obj.norad_id)}</span></span>
           <span class="obj-id" title="International designator (COSPAR)"><span class="obj-id__k">Intl</span> <span class="code">${FMT.esc(obj.intl_designator || '—')}</span></span>
           <span class="obj-age${stale ? ' is-stale' : ''}" title="Element epoch ${FMT.esc(FMT.utc(obj.epoch))}">Elements ${FMT.esc(FMT.ageHours(obj.epoch))} old</span>
@@ -697,6 +701,37 @@
     lg.hidden = false;
   }
 
+  /* --- satellites in nearly the same orbit, and any approach alert ------------- */
+
+  async function renderNeighbors(obj) {
+    if (String(obj.object_type).toUpperCase() !== 'PAYLOAD') return;
+    let d;
+    try { d = await getJson(`/objects/${encodeURIComponent(obj.norad_id)}/neighbors`); } catch (_) { return; }
+    const open = d.approaches.find((a) => a.status === 'active' && !a.expected);
+    if (open) {
+      const el = $('obj-approach');
+      el.href = `/watch.html#A${encodeURIComponent(open.id)}`;
+      el.innerHTML = `<strong>${KWatch.approachTitle(open)}</strong><span>See the approach</span>`;
+      el.hidden = false;
+    }
+    $('near-panel').hidden = false;
+    $('near-meta').textContent = d.items.length ? FMT.num(d.items.length) : '';
+    $('near-list').innerHTML = d.items.map((n) => {
+      const along = Math.abs(n.along_km);
+      const h = Math.abs(n.height_km);
+      const docked = along < 1 && h < 0.2 && n.plane_deg < 0.01;
+      const how = docked ? (n.together ? '' : 'docked or flying with it')
+        : `planes ${n.plane_deg.toFixed(n.plane_deg < 0.1 ? 3 : 1)}° apart, ${FMT.km(h, 1)} in height`;
+      const sub = [n.together ? 'same launch or series' : '', how].filter(Boolean).join(' · ');
+      return `<li><a href="object.html?id=${encodeURIComponent(n.norad_id)}">${FMT.esc(n.name)}</a>` +
+        `<span class="near__km">${docked ? 'Right there' : `${FMT.esc(KWatch.kmText(along))} ${n.along_km < 0 ? 'behind' : 'ahead'}`}</span>` +
+        `<span class="near__sub">${FMT.esc(sub.charAt(0).toUpperCase() + sub.slice(1))}</span></li>`;
+    }).join('');
+    $('near-note').textContent = d.items.length
+      ? 'Satellites within 3,000 km along almost the same path, nearest first.'
+      : 'No other satellite flies close to this orbit right now.';
+  }
+
   /* --- close approaches table ------------------------------------------------ */
 
   /* the Overview's storm tag (api/conjunctions.py flags), same wording */
@@ -731,12 +766,13 @@
         <tr class="row--${rl}${past ? ' is-past' : ''}" data-conj-id="${FMT.esc(c.id)}">
           <td><span class="chip chip--${rl}">${LEVEL_LABELS[rl]}</span>${stormTag(c)}</td>
           <td class="td-with"><a href="${href}">${FMT.esc(partner.name)}</a>
-            <span class="td-sub">${FMT.esc(typeLabel(partner.object_type))} · <span class="code">${FMT.esc(partner.norad_id)}</span></span></td>
+            <span class="td-sub">${KWatch.statusLine(partner)} · <span class="code">${FMT.esc(partner.norad_id)}</span></span></td>
           <td class="td-when">${FMT.esc(FMT.when(c.tca))}
             <span class="td-sub" data-rel="${FMT.esc(c.tca)}">${FMT.esc(FMT.rel(c.tca))}</span></td>
           <td class="num td-big">${FMT.esc(FMT.dist(c.miss_distance_m))}</td>
           <td class="num col-speed">${FMT.esc(FMT.vel(c.relative_velocity_ms))}</td>
-          <td class="num" title="${FMT.esc(FMT.pcOdds(pcEff))} · model ${FMT.esc(c.model_version || '—')}">${FMT.esc(FMT.pc(pcEff))}</td>
+          <td class="num" title="Model ${FMT.esc(c.model_version || '—')}">${FMT.esc(FMT.pcOdds(pcEff))}
+            <span class="td-sub">${FMT.esc(FMT.pc(pcEff))}</span></td>
           <td class="td-act"><button class="btn btn--xs js-sim" type="button" data-conj="${FMT.esc(c.id)}"
               aria-label="Simulate the encounter with ${FMT.esc(partner.name)}">Simulate</button></td>
         </tr>`;
@@ -792,7 +828,6 @@
   /* --- boot ------------------------------------------------------------------- */
 
   API.status().then((s) => {
-    /* #hdr-status is filled by theme.js (one format on every page) */
     if (s.has_demo_data) $('demo-flag').hidden = false;
     const autoH = Number(s.auto_refresh_interval_h);
     if (Number.isFinite(autoH) && autoH > 0) {
@@ -829,6 +864,7 @@
     renderSpaceWeather(obj);
     renderTles(obj);
     renderConjTable(obj);
+    renderNeighbors(obj);
     renderOrbit(obj);
     renderRiskChart(obj);
     initGroundTrack(obj);

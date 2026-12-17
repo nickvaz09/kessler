@@ -410,3 +410,26 @@
 .obj-sw__cell.is-hot .obj-sw__v { color: var(--k-storm); }
 .obj-sw .obj-caption { margin-top: 10px; }
 @media (max-width: 560px) { .obj-sw__grid { grid-template-columns: 1fr; } }
+
+/* --- approach banner + satellites in nearly the same orbit ------------------------ */
+
+.obj-approach {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px;
+  position: relative;
+  margin-bottom: 16px; padding: 13px 18px 13px 34px;
+  border-radius: 14px;
+  background: var(--k-elevated-bg);
+  color: var(--k-text);
+  font-size: 14.5px;
+}
+.obj-approach::before { content: ''; position: absolute; left: 17px; top: 20px; width: 8px; height: 8px; border-radius: 50%; background: var(--k-elevated); }
+.obj-approach:hover { text-decoration: none; filter: brightness(1.06); }
+.obj-approach strong { font-weight: 600; }
+.obj-approach span { font-weight: 550; color: var(--k-accent); }
+.near { list-style: none; max-height: 330px; overflow: auto; }
+.near li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--k-grid); }
+.near li:last-child { border-bottom: 0; }
+.near a { font-size: 14px; font-weight: 550; color: var(--k-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near a:hover { color: var(--k-accent); }
+.near__km { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.near__sub { grid-column: 1 / -1; font-size: 12.5px; color: var(--k-text-3); }
