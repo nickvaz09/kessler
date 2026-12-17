@@ -1,0 +1,226 @@
+{
+ "measured_at": "2026-12-17T21:16:34Z",
+ "record": {
+  "from": "2026-07-21T18:19:47Z",
+  "to": "2026-12-17T18:59:21Z",
+  "downloads": 1195,
+  "orbit_changes": 26332,
+  "alerts": [
+   {
+    "mover": "COSMOS 2612",
+    "target": "ICEYE-X36",
+    "kind": "alongside",
+    "maneuver_at": "2026-10-12T22:39:15Z",
+    "expected": false
+   },
+   {
+    "mover": "DRAGON CRS-35",
+    "target": "ISS (ZARYA)",
+    "kind": "alongside",
+    "maneuver_at": "2026-10-15T11:59:01Z",
+    "expected": true
+   }
+  ],
+  "looser_limits": [
+   {
+    "plane_deg": 0.5,
+    "height_km": 2.0,
+    "along_km": 1000.0,
+    "pairs": 7,
+    "not_station_visits": 6
+   },
+   {
+    "plane_deg": 1.0,
+    "height_km": 3.0,
+    "along_km": 1500.0,
+    "pairs": 18,
+    "not_station_visits": 17
+   },
+   {
+    "plane_deg": 1.0,
+    "height_km": 5.0,
+    "along_km": 2000.0,
+    "pairs": 32,
+    "not_station_visits": 31
+   },
+   {
+    "plane_deg": 2.0,
+    "height_km": 5.0,
+    "along_km": 3000.0,
+    "pairs": 147,
+    "not_station_visits": 146
+   }
+  ],
+  "limits": {
+   "plane_deg": 0.2,
+   "height_km": 2.0,
+   "along_km": 1000.0
+  }
+ },
+ "station_visits": {
+  "ships": 14,
+  "seen_before_arrival": 9,
+  "caught": 9,
+  "hours_from_arrival_to_alert_median": 24.7,
+  "visits": [
+   {
+    "ship": "CREW DRAGON 12",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-02-13T14:39:05Z",
+    "arrived": "2026-02-14T09:34:05Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-02-15T10:18:42Z"
+   },
+   {
+    "ship": "PROGRESS MS-33",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-03-22T19:14:04Z",
+    "arrived": "2026-03-23T22:24:04Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-03-25T04:32:27Z"
+   },
+   {
+    "ship": "CYGNUS NG-24",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-04-11T13:07:12Z",
+    "arrived": "2026-04-13T07:57:12Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-04-14T03:08:43Z"
+   },
+   {
+    "ship": "PROGRESS MS-34",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-04-26T05:38:27Z",
+    "arrived": "2026-04-27T05:13:27Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-04-28T10:22:26Z"
+   },
+   {
+    "ship": "TIANZHOU-10",
+    "station": "CSS (TIANHE-1)",
+    "first_data": "2026-05-11T11:54:40Z",
+    "arrived": "2026-05-11T11:54:40Z",
+    "in_public_data_before_arrival": false,
+    "alert_known_at": "2026-05-16T10:38:26Z"
+   },
+   {
+    "ship": "DRAGON CRS-34",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-05-16T02:29:51Z",
+    "arrived": "2026-05-16T17:34:51Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-05-17T14:46:36Z"
+   },
+   {
+    "ship": "SHENZHOU-23",
+    "station": "CSS (TIANHE-1)",
+    "first_data": "2026-05-25T12:15:22Z",
+    "arrived": "2026-05-25T12:15:22Z",
+    "in_public_data_before_arrival": false,
+    "alert_known_at": null
+   },
+   {
+    "ship": "SOYUZ MS-29",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-07-14T20:43:00Z",
+    "arrived": "2026-07-14T20:43:00Z",
+    "in_public_data_before_arrival": false,
+    "alert_known_at": null
+   },
+   {
+    "ship": "PROGRESS MS-35",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-09-16T20:49:01Z",
+    "arrived": "2026-09-19T07:34:01Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-09-20T01:24:50Z"
+   },
+   {
+    "ship": "CREW DRAGON 13",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-10-01T19:41:07Z",
+    "arrived": "2026-10-01T19:41:07Z",
+    "in_public_data_before_arrival": false,
+    "alert_known_at": null
+   },
+   {
+    "ship": "DRAGON CRS-35",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-10-13T20:52:44Z",
+    "arrived": "2026-10-14T16:27:44Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-10-15T18:11:01Z"
+   },
+   {
+    "ship": "PROGRESS MS-36",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-11-24T17:33:31Z",
+    "arrived": "2026-11-25T10:53:31Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-11-26T17:53:08Z"
+   },
+   {
+    "ship": "SHENZHOU-24",
+    "station": "CSS (TIANHE-1)",
+    "first_data": "2026-11-25T07:36:06Z",
+    "arrived": "2026-11-25T07:36:06Z",
+    "in_public_data_before_arrival": false,
+    "alert_known_at": null
+   },
+   {
+    "ship": "CYGNUS NG-25",
+    "station": "ISS (ZARYA)",
+    "first_data": "2026-11-29T17:13:15Z",
+    "arrived": "2026-11-30T18:48:15Z",
+    "in_public_data_before_arrival": true,
+    "alert_known_at": "2026-12-01T10:14:44Z"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "case": "Cosmos 2612 and ICEYE-X36",
+   "closest_at": "2026-10-18T01:10:00Z",
+   "alerts": [
+    {
+     "known_at": "2026-05-15T19:56:18Z",
+     "kind": "plane",
+     "mover": "COSMOS 2610",
+     "target": "ICEYE-X36"
+    },
+    {
+     "known_at": "2026-05-16T19:56:29Z",
+     "kind": "plane",
+     "mover": "COSMOS 2612",
+     "target": "ICEYE-X36"
+    },
+    {
+     "known_at": "2026-10-13T03:55:05Z",
+     "kind": "alongside",
+     "mover": "COSMOS 2612",
+     "target": "ICEYE-X36"
+    }
+   ],
+   "first_alert_at": "2026-05-16T19:56:29Z",
+   "first_days": 154.2,
+   "alongside_at": "2026-10-13T03:55:05Z",
+   "alongside_days": 4.9
+  },
+  {
+   "case": "Victus Haze: Puma and Jackal-004",
+   "closest_at": "2026-07-30T16:20:00Z",
+   "alerts": [
+    {
+     "known_at": "2026-06-24T02:28:56Z",
+     "kind": "alongside",
+     "mover": "VICTUS HAZE PUMA",
+     "target": "JACKAL-004"
+    }
+   ],
+   "first_alert_at": "2026-06-24T02:28:56Z",
+   "first_days": 36.6,
+   "alongside_at": "2026-06-24T02:28:56Z",
+   "alongside_days": 36.6
+  }
+ ]
+}
