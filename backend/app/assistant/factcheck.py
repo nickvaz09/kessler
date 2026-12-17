@@ -196,6 +196,8 @@ class Facts:
                 "SELECT COUNT(*) FROM satellites").fetchone()[0]
             self._totals = {k: tuple(sorted((sides[0][k], sides[1][k]))) for k in sides[0]}
             self._totals["tracked"] = (n, n)
+            n = sum(a["status"] == "active" and not a["expected"] for a in self.approaches())
+            self._totals["open approaches"] = (n, n)
         return self._totals
 
     def changes(self) -> dict[str, int]:
@@ -688,9 +690,11 @@ def _event_claims(facts: Facts, text: str, a: int, b: int, ids: list[int]) -> li
 _WHOLE = (r"(?=(?: (?:events?|conj\w*|passes))?\**\s*(?:$|[.,;:|·/()\n]|and\b|&|active\b|now\b"
           r"|right now\b|out of\b|on the board\b|are active\b))")
 _TOTALS = (
+    ("open approaches", r"({n})\**\s+(?:open approach(?:es)?|approach alerts?)\b"),
+    ("open approaches", r"\bapproach(?:es| alerts?)?:\**\s+\**({d})\**\s+open\b"),
     ("decision", r"\b(?:operators?|someone|somebody) can act(?: on)?\b[^\w\n]{0,6}({d})\b"),
     ("decision", r"({n})(?: critical)?(?: events?| approaches)?\b[^.;:\n\d]{0,70}?"
-                 r"\b(?:operators?|someone|somebody|you) can act\b"),
+                 r"\b(?:operators?|someone|somebody|you) (?:who )?can act\b"),
     ("nobody", r"\b(?:nobody|no one) can act(?: on)?\b[^\w\n]{0,6}({d})\b"),
     ("nobody", r"({n})(?: critical)?(?: events?| others?)?\b[^.;:\n\d]{0,30}?"
                r"\bonly (?:dead|debris|derelict)"),
@@ -703,9 +707,9 @@ _TOTALS = (
     ("resolved critical", r"({n})\**\s+criticals?(?: events?)?(?: have| has)?(?: been)?"
                           r" (?:resolved|cleared|closed|passed)\b"),
     ("resolved critical", r"({n})\**\s+former criticals?\b"),
-    ("resolved critical", r"\bresolved:\s+\**({d})\**\s+criticals?\b"),
+    ("resolved critical", r"\bresolved:\**\s+\**({d})\**\s+criticals?\b"),
     ("level changes", r"\ball \**({n})\**(?:[ -](?:risk|level))* changes\b"),
-    ("level changes", r"\b(?:level|risk)[- ]changes:\s+\**({d})\b"),
+    ("level changes", r"\b(?:level|risk)[- ]changes:\**\s+\**({d})\b"),
     ("new", r"({n})\**\s+(?:conj\w*|events?) (?:are|were) new\b"),
     ("new", r"(?:\bnew:\s+|\brun added )\**({d})\b(?!\**\s+(?:new )?(?:critical|elevated))"),
     ("new messages", r"\bnew\b[^.;\n\d]{0,40}?\b({d})[- ]CDMs?\b"),
@@ -726,11 +730,11 @@ _TOTALS = (
     ("to nominal", r"({n})\**\s+(?:events? )?(?:were |was )?(?:de-?escalat\w+|downgrad\w+"
                    r"|dropped|fell|moved down)(?: down)?(?: from elevated)? to nominal\b"),
     ("critical", rf"({{n}})\**\s+(?:are |rated |events? )?critical\b{_WHOLE}"),
-    ("critical", rf"\bcritical:?\s+\**({{d}})\b(?!\s*(?:m|km)\b)"),
+    ("critical", rf"\bcritical:?\**\s+\**({{d}})\b(?!\s*(?:m|km)\b)"),
     ("elevated", rf"({{n}})\**\s+(?:are |rated |events? )?elevated\b{_WHOLE}"),
-    ("elevated", rf"\belevated:?\s+\**({{d}})\b(?!\s*(?:m|km)\b)"),
+    ("elevated", rf"\belevated:?\**\s+\**({{d}})\b(?!\s*(?:m|km)\b)"),
     ("active", r"({n})\**\s+active\b(?! payload| satellite| spacecraft)"),
-    ("active", r"\bactive(?: conj\w*| events?)?:?\s+\**({d})\b"),
+    ("active", r"\bactive(?: conj\w*| events?)?:?\**\s+\**({d})\b"),
     ("tracked", r"({n})\**\s+(?:tracked|catalog(?:ed|ued)?|objects?)\b"),
     ("tracked", r"\bcatalog:?\s+(?:holds\s+)?\**({d})\b"),
     ("new", r"({n})\**\s+new\b(?! critical| elevated| Starlink)"),
@@ -748,7 +752,7 @@ _TOTAL_NAMES = {
     "to critical": "events that rose to critical", "to nominal": "events that dropped to nominal",
     "steerable": "critical events with a satellite that steers",
     "resolved critical": "critical events that resolved",
-    "new messages": "messages for a new event",
+    "new messages": "messages for a new event", "open approaches": "open approach alerts",
     "orbit satellites": "satellites that changed orbit"}
 # "8 critical among displayed", "all 25 changes in the sample"
 _OF_A_LIST = re.compile(r"[^.;\n\d]{0,40}?\b(?:displayed|shown|listed|sample\w*)\b", re.I)
@@ -794,10 +798,12 @@ def _total_claims(facts: Facts, text: str, spoken: bool) -> list[Claim]:
                     and _PART_OF.search(text[:a])):
                 continue
             value = _num(raw) if raw[0].isdigit() else _words_to_int(raw)
-            if ((key == "tracked" and value < 1000) or _NOT_THE_TOTAL.search(text[:m.start()])
+            heading = key in ("nobody", "decision") and m.start() < a     # "with debris only: 33"
+            if ((key == "tracked" and value < 1000)
+                    or (not heading and _NOT_THE_TOTAL.search(text[:m.start()]))
                     or (key in _MOVES and _NAME_BEFORE.search(text[:a]))
                     or (key != "tracked" and raw.isdigit() and len(raw) > 5)
-                    or (value < 2 and not raw[0].isdigit())):
+                    or (value < 2 and not raw[0].isdigit() and key != "open approaches")):
                 continue
             if key == "new messages":
                 known[key] = [facts.new_messages()]
@@ -997,14 +1003,19 @@ def _orbit_claims(facts: Facts, at: int, line: str) -> list[Claim]:
 # every number a reader would take as a fact: not the "72 h" every log repeats
 _FIGURE = re.compile(rf"{_SCI.pattern}|{NOT_IN_WORD}{NUM}(?![\w]|[.:,-]\d)"
                      r"(?:\s*(?:km/s|m/s|km|m|°|%|deg|meters?|metres?|CDMs?)(?![\w/]))?", re.I)
-_WINDOW = re.compile(r"(?:72|48)(?:[- ]?h(?:ours?|rs?)?\b)", re.I)
+_WINDOW = re.compile(r"(?:72|48|seventy-two|forty-eight)[- ]?h(?:ours?|rs?)?\b"
+                     r"|(?:7|seven)[- ]days?\b", re.I)
 
 
-def _unchecked(text: str, claims: list[Claim]) -> list[list[int]]:
-    """[[start, end], ...] of the numbers no check covers."""
-    return [[m.start(), m.end()] for m in _FIGURE.finditer(text)
-            if not _WINDOW.match(text, m.start())
-            and not any(c.start < m.end() and m.start() < c.end for c in claims)]
+def _unchecked(text: str, claims: list[Claim], spoken: bool = False) -> list[list[int]]:
+    """[[start, end], ...] of the numbers no check covers; in spoken text also
+    the spelled-out ones from two up."""
+    found = list(_FIGURE.finditer(text)) + [
+        m for m in re.finditer(rf"\b{_NUMBER_WORDS}\b", text if spoken else "", re.I)
+        if _words_to_int(m[0]) > 1]
+    return sorted([m.start(), m.end()] for m in found
+                  if not _WINDOW.match(text, m.start())
+                  and not any(c.start < m.end() and m.start() < c.end for c in claims))
 
 
 _NAMED_NUMBER = re.compile(r"\b([A-Za-z]{2,})[\s-]{1,2}(?=\d)")
@@ -1139,7 +1150,7 @@ def check(facts: Facts, summary: str, spoken: str) -> dict:
     """The stored result: counts plus every claim, for the pages to mark up."""
     written, said = check_summary(facts, summary), check_spoken(facts, spoken, summary)
     every = written + said
-    loose = _unchecked(summary, written), _unchecked(spoken, said)
+    loose = _unchecked(summary, written), _unchecked(spoken, said, spoken=True)
     return {
         "checked": len(every), "ok": sum(c.ok for c in every),
         "wrong": sum(not c.ok for c in every),

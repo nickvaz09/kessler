@@ -285,6 +285,18 @@ def test_wrong_statements_go_back_to_the_model(live):
     assert [c["text"] for c in check["corrected"]] == ["193 m", "Active payload"]
 
 
+def test_counts_spelled_out_in_the_spoken_text(conn):
+    def spoken(text):
+        out = factcheck.check(facts(conn), LOG, text)
+        return [(c["text"], c["ok"]) for c in out["spoken_claims"]], len(out["spoken_loose"])
+    assert spoken("One approach alert is open. Two critical events involve only debris.") == (
+        [("One", True), ("Two", True)], 0)
+    assert spoken("Two approach alerts are open.") == ([("Two", False)], 0)
+    assert spoken("One critical event has someone who can act, over the next seventy-two hours.")[1] == 0
+    assert spoken("Four critical events have someone who can act.") == ([("Four", False)], 0)
+    assert spoken("Drag is up, so expect nine late passes.") == ([], 1)      # marked, not checked
+
+
 def test_numbers_it_cannot_look_up_go_back_once(live):
     odd = entry("- 3 critical. Drag is up 40% today.")
     client = FakeClient(odd, entry("- 3 critical. Drag is up today."))
