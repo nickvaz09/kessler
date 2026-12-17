@@ -1,20 +1,24 @@
 """GET /status - headline metrics for the dashboard stat strip."""
 import json
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 
 from backend.app import config, db, snapshot
+from backend.app.api import approaches as approaches_api
 from backend.app.api import conjunctions as conjunctions_api
 
 router = APIRouter()
+
+
+STALE_AFTER_H = 6.0     # older orbit data than this and "all clear" means nothing
 
 
 def _model_version(conn) -> str:
     """Version of the latest prediction; else model artifact meta; else heuristic."""
     row = conn.execute(
         "SELECT model_version FROM risk_predictions"
-        " ORDER BY prediction_time DESC, id DESC LIMIT 1"
-    ).fetchone()
+        " WHERE id = (SELECT MAX(id) FROM risk_predictions)").fetchone()
     if row is not None:
         return row[0]
     try:
@@ -24,6 +28,14 @@ def _model_version(conn) -> str:
     except Exception:
         pass
     return config.HEURISTIC_MODEL_VERSION
+
+
+def _data_age_h(last_ingest_at: str | None) -> float | None:
+    if not last_ingest_at:
+        return None
+    then = datetime.strptime(last_ingest_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=timezone.utc)
+    return round((datetime.now(timezone.utc) - then).total_seconds() / 3600.0, 1)
 
 
 def _space_weather(conn, active_items) -> dict | None:
@@ -53,6 +65,8 @@ def get_status(conn=Depends(db.get_db)):
     active_items = conjunctions_api.query_summaries(
         conn, conjunctions_api.ACTIVE_WHERE, (conjunctions_api.now_iso(),))
     levels = [item["risk_level"] for item in active_items]
+    critical_who = [item["who"] for item in active_items
+                    if item["risk_level"] == "critical"]
 
     last_ingest_at = conn.execute(
         "SELECT MAX(ingested_at) FROM tle_history"
@@ -83,7 +97,16 @@ def get_status(conn=Depends(db.get_db)):
         "active_conjunctions": len(active_items),
         "elevated_count": levels.count("elevated"),
         "critical_count": levels.count("critical"),
+        # the critical ones split by whether anyone can do something about them
+        "critical_actionable": sum(1 for w in critical_who if w != "nobody"),
+        "critical_steerable": critical_who.count("steer"),
+        "critical_nobody": critical_who.count("nobody"),
+        "approaches_open": approaches_api.open_count(conn),
+        "satellites_screened": int(db.get_meta(conn, "screened_satellites") or 0) or None,
         "last_ingest_at": last_ingest_at,
+        "data_age_h": _data_age_h(last_ingest_at),
+        "stale": (_data_age_h(last_ingest_at) or 0.0) > STALE_AFTER_H
+        or last_ingest_at is None,
         "model_version": _model_version(conn),
         "window_hours": config.SCREENING_WINDOW_HOURS,
         "has_demo_data": bool(has_demo),

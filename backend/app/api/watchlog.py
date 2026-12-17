@@ -4,6 +4,7 @@ GET  /watchlog      - newest-first AI change-of-watch entries.
 POST /watchlog/run  - run one watch pass NOW (the START SHIFT demo path).
                       COSTS REAL API TOKENS; 503 with detail when no key.
 """
+import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,9 +27,16 @@ WATCH_RUN_MIN_AGE_S = 1800
 
 
 def _entry_out(row_or_entry) -> dict:
-    """Entry shape + spoken_sig so the drawer can play it via /assistant/tts
-    (synthesis is restricted to server-signed text)."""
+    """Entry shape + `check` (assistant/factcheck.py: which statements were
+    verified against the database; null on entries from before the checker)
+    + spoken_sig so the drawer can play it via /assistant/tts (synthesis is
+    restricted to server-signed text)."""
     e = dict(row_or_entry)
+    meta = e.pop("meta_json", None)
+    try:
+        e["check"] = (json.loads(meta) if meta else {}).get("check")
+    except (TypeError, ValueError):
+        e["check"] = None
     e["spoken_sig"] = assistant_api.tts_sign(e.get("spoken") or "")
     return e
 
@@ -37,7 +45,7 @@ def _entry_out(row_or_entry) -> dict:
 def get_watchlog(limit: int = Query(10), conn=Depends(db.get_db)):
     limit = max(1, min(50, limit))  # contract: default 10, cap 50
     rows = conn.execute(
-        "SELECT id, created_at, model, summary_md, spoken FROM watchlog"
+        "SELECT id, created_at, model, summary_md, spoken, meta_json FROM watchlog"
         " ORDER BY created_at DESC, id DESC LIMIT ?",
         (limit,),
     ).fetchall()

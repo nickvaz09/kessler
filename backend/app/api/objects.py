@@ -58,6 +58,10 @@ SELECT
     sat.object_type     AS object_type,
     sat.intl_designator AS intl_designator,
     sat.last_updated    AS last_updated,
+    sat.ops_status      AS ops_status,
+    sat.owner           AS owner,
+    sat.launch_date     AS launch_date,
+    sat.steers_at       AS steers_at,
     t.epoch             AS tle_epoch,
     t.line1             AS line1,
     t.line2             AS line2
@@ -104,6 +108,9 @@ def _item_from_row(row) -> dict:
         "epoch": row["tle_epoch"],
         **_derive_elements(row["line1"], row["line2"]),
         "last_updated": row["last_updated"],
+        "launch_date": row["launch_date"],
+        **conjunctions_api.object_status(row["object_type"], row["ops_status"],
+                                         row["owner"], row["steers_at"]),
     }
 
 
@@ -261,6 +268,22 @@ def get_passes(
     except Exception:
         payload["note"] = "Propagation failed for the latest TLE"
     return payload
+
+
+@router.get("/objects/{norad_id}/neighbors")
+def get_neighbors(norad_id: int = Path(ge=0, le=INT64_MAX), conn=Depends(db.get_db)):
+    """Payloads sharing this satellite's orbit right now (models/approach.py),
+    nearest first, and any approach alert that involves it."""
+    from backend.app.api import approaches
+    from backend.app.models import approach
+
+    row = conn.execute("SELECT id FROM satellites WHERE norad_id = ?",
+                       (norad_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Object {norad_id} not found")
+    return {"norad_id": norad_id, "items": approach.neighbors(conn, norad_id),
+            "approaches": approaches.query(
+                conn, "a.mover_id = ? OR a.target_id = ?", (row["id"], row["id"]))}
 
 
 @router.get("/objects/{norad_id}")

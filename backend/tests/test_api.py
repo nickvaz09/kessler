@@ -32,7 +32,8 @@ OBJECT_ITEM_KEYS = {
     "id", "norad_id", "name", "object_type", "intl_designator", "epoch",
     "inclination_deg", "raan_deg", "eccentricity", "arg_perigee_deg",
     "mean_motion_rev_day", "period_min", "apogee_km", "perigee_km",
-    "last_updated",
+    "last_updated", "launch_date", "works", "status", "owner", "owner_name",
+    "steers", "steered_at",
 }
 SUMMARY_KEYS = {
     "id", "tca", "primary", "secondary", "miss_distance_m",
@@ -40,8 +41,10 @@ SUMMARY_KEYS = {
     "model_version", "risk_level", "cdm_count", "first_seen_at", "status",
     "pc_trend",
     "escalation_prob", "escalation_model_version",  # VIGIL-E (null w/o artifact)
+    "who",  # can anyone act on it: steer / operator / nobody
 }
-SIDE_KEYS = {"id", "norad_id", "name", "object_type"}
+OBJECT_STATUS_KEYS = {"works", "status", "owner", "owner_name", "steers", "steered_at"}
+SIDE_KEYS = {"id", "norad_id", "name", "object_type"} | OBJECT_STATUS_KEYS
 FEATURE_KEYS = {
     "miss_distance_m", "relative_velocity_ms", "pc_latest", "time_to_tca_h",
     "cdm_count", "md_delta", "pc_log_delta", "md_slope",
@@ -51,6 +54,9 @@ STATUS_KEYS = {
     "last_ingest_at", "model_version", "window_hours", "has_demo_data",
     "auto_refresh_interval_h", "last_run_id",  # scheduler/history keys
     "last_run_error",  # failed refresh surfaced (never a false all-clear)
+    "data_age_h", "stale",  # old orbit data must not read as all-clear
+    "critical_actionable", "critical_steerable", "critical_nobody",
+    "approaches_open", "satellites_screened",
     "snapshot",  # offline snapshot provenance (null unless loaded from one)
     "space_weather",  # live storm summary (null without NOAA data)
 }
@@ -180,6 +186,72 @@ def test_status_shape_and_counts(client):
     assert body["has_demo_data"] is True
 
 
+def test_status_splits_critical_by_who_can_act(client, tmp_path):
+    body = client.get("/status").json()
+    # no satellite-catalog status yet: nobody is known to be able to act
+    assert (body["critical_actionable"], body["critical_nobody"]) == (0, 1)
+    assert body["stale"] is True                # the fixture data is months old
+    conn = db.get_conn()
+    conn.execute("UPDATE satellites SET ops_status = '+', owner = 'US' WHERE id = 3")
+    conn.commit()
+    body = client.get("/status").json()
+    assert (body["critical_actionable"], body["critical_steerable"]) == (1, 0)
+    conn.execute("UPDATE satellites SET steers_at = '2026-07-20T00:00:00Z' WHERE id = 3")
+    conn.commit()
+    conn.close()
+    assert client.get("/status").json()["critical_steerable"] == 1
+    items = {i["id"]: i for i in client.get("/conjunctions").json()["items"]}
+    assert items[2]["who"] == "steer" and items[1]["who"] == "nobody"
+    assert items[2]["secondary"]["owner_name"] == "United States"
+    for who, ids in (("steer", {2, 4}), ("someone", {2, 4}), ("nobody", {1, 5})):
+        got = client.get(f"/conjunctions?who={who}").json()["items"]
+        assert {i["id"] for i in got} == ids
+    assert client.get("/conjunctions?who=anyone").status_code == 422
+
+
+def test_dead_satellites_and_debris_cannot_act():
+    from backend.app.api.conjunctions import object_status, who_can_act
+    debris = object_status("DEBRIS", None, "PRC", None)
+    dead = object_status("PAYLOAD", "-", "US", "2026-07-01T00:00:00Z")
+    unknown = object_status("PAYLOAD", None, "CIS", None)
+    works = object_status("PAYLOAD", "+", "US", None)
+    steers = object_status("PAYLOAD", "+", "US", "2026-07-01T00:00:00Z")
+    assert dead["steers"] is False and unknown["works"] is None
+    assert who_can_act(debris, dead) == who_can_act(unknown, debris) == "nobody"
+    assert who_can_act(works, debris) == "operator"
+    assert who_can_act(debris, steers) == "steer"
+
+
+# --- /approaches --------------------------------------------------------------
+
+def test_approaches_empty_and_cases(client):
+    body = client.get("/approaches").json()
+    assert body["open"] == 0 and body["items"] == []
+    assert body["rule"]["plane_deg"] == config.APPROACH_PLANE_DEG
+    assert {c["slug"] for c in body["cases"]} == {"cosmos-2612", "victus-haze"}
+    assert client.get("/approaches/999").status_code == 404
+    assert client.get("/approaches/cases/nope").status_code == 404
+
+
+def test_approach_detail_and_neighbors(client):
+    conn = db.get_conn()
+    conn.execute(
+        "INSERT INTO approaches (id, mover_id, target_id, kind, maneuver_at,"
+        " detected_at, delta_sma_km, delta_inc_deg, before_json, after_json)"
+        " VALUES (7, 3, 1, 'alongside', '2026-07-21T00:00:00Z',"
+        " '2026-07-21T03:00:00Z', -4.0, 0.0, '{}', '{}')")
+    conn.commit()
+    conn.close()
+    body = client.get("/approaches").json()
+    assert body["open"] == 1 and body["items"][0]["mover"]["name"] == "AEROCUBE 12A"
+    one = client.get("/approaches/7").json()
+    assert one["burns"] == [] and one["also"] == [] and one["rule"]["along_km"] == 1000.0
+    near = client.get("/objects/25544/neighbors").json()
+    assert [a["id"] for a in near["approaches"]] == [7]
+    assert client.get("/objects/99999/neighbors").status_code == 404
+    assert client.get("/status").json()["approaches_open"] == 1
+
+
 # --- /objects ----------------------------------------------------------------
 
 def test_objects_listing_shape_and_order(client):
@@ -286,7 +358,8 @@ def test_conjunction_summary_fields(client):
     assert c1["primary"]["norad_id"] == 25544
     assert c1["secondary"] == {
         "id": 2, "norad_id": 34454, "name": "COSMOS 2251 DEB",
-        "object_type": "DEBRIS"}
+        "object_type": "DEBRIS", "works": False, "status": None, "owner": None,
+        "owner_name": None, "steers": False, "steered_at": None}
     assert c1["tca"] == "2026-07-23T04:12:09Z"
     assert c1["first_seen_at"] == "2026-07-20T10:00:00Z"
     assert c1["status"] == "active"

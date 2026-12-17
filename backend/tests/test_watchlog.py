@@ -467,7 +467,7 @@ def test_get_watchlog_newest_first_shape_and_limits(http_client):
         # meta_json stays internal - entries expose exactly the contract keys
         # plus the tts playback signature over the spoken line
         assert set(entry) == {"id", "created_at", "model", "summary_md",
-                              "spoken", "spoken_sig"}
+                              "spoken", "spoken_sig", "check"}
         assert entry["spoken_sig"] == assistant_api.tts_sign(entry["spoken"])
 
     # explicit limit
@@ -504,7 +504,7 @@ def test_run_watchlog_returns_new_entry(http_client, monkeypatch):
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"id", "created_at", "model", "summary_md",
-                         "spoken", "spoken_sig"}
+                         "spoken", "spoken_sig", "check"}
     assert body["summary_md"] == WATCH_ENTRY["summary_md"]
     assert body["spoken"] == WATCH_ENTRY["spoken"]
     assert body["model"] == "claude-opus-5-5"

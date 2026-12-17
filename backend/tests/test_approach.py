@@ -38,6 +38,18 @@ def test_cosmos_2612_case_warns_in_may_and_again_before_the_closest_pass():
     assert case["lead"]["first_days"] > 150
 
 
+def test_case_endpoint_serves_the_replay(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app import config
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "cases.db")
+    from backend.app.main import app
+    with TestClient(app) as client:
+        body = client.get("/approaches/cases/cosmos-2612").json()
+    assert [a["kind"] for a in body["alerts"]] == ["plane", "plane", "alongside"]
+    assert body["rule"]["height_km"] == config.APPROACH_HEIGHT_KM
+    assert len(body["distance_by_day"]) > 200 and len(body["close_up"]) > 1000
+
+
 def test_victus_haze_case_is_found_from_orbit_data_alone():
     case = approaches.replay_case("victus-haze")
     first = case["alerts"][0]
