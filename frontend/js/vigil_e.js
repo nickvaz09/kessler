@@ -1,10 +1,10 @@
 /* Kessler - VIGIL-E early-warning card for the Model page.
 
-   Renders GET /model/card -> early_warning into <section id="vigil-e-slot">.
-   Every figure comes from that payload (the training meta json the ship
-   gate judged, plus live counts); nothing is hardcoded. When the section is
-   null - no trained, gate-passing artifact - the card says so plainly and
-   shows the command that trains it. No slot on the page: does nothing.
+   Renders the early_warning part of GET /model/card (handed over by
+   js/model.js) into <section id="vigil-e-slot">. Every figure comes from that
+   payload (the training meta json the ship gate judged, plus live counts);
+   nothing is hardcoded. When the section is null - no trained, gate-passing
+   artifact - the card says plainly that the idea was tried and left out.
 
    Self-contained: one small scoped stylesheet built from main.css tokens,
    no dependencies beyond the browser (FMT.esc is used when present). */
@@ -44,7 +44,8 @@
     if (document.getElementById('vigil-e-style')) return;
     const css = `
 #vigil-e-slot { margin: 16px 0; }
-.ve-lede { font-size: 15px; line-height: 1.55; color: var(--k-text-2); max-width: 72ch; margin: 2px 0 18px; }
+.ve-lede { font-size: 15px; line-height: 1.55; color: var(--k-text-2); max-width: 76ch; margin: 2px 0 4px; }
+.ve-lede + .ve-hero { margin-top: 18px; }
 .ve-lede strong { color: var(--k-text); font-weight: 600; }
 .ve-hero { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 18px; }
 .ve-hero__num { font-size: clamp(40px, 5vw, 56px); font-weight: 700; letter-spacing: -0.035em; line-height: 1;
@@ -66,11 +67,6 @@
 .ve-gate__mark.is-pass { color: var(--k-text); }
 .ve-seeds { display: flex; flex-wrap: wrap; gap: 8px; }
 .ve-foot { margin-top: 18px; font-size: 12.5px; color: var(--k-text-3); line-height: 1.55; max-width: 90ch; }
-.ve-cmd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
-.ve-cmd code { font-family: var(--k-code); font-size: 13px; color: var(--k-text); background: var(--k-surface-2);
-  border-radius: var(--k-radius-sm); padding: 8px 12px; overflow-x: auto; max-width: 100%; white-space: nowrap; }
-.ve-empty { padding-top: 6px; }
-.ve-empty__title { font-size: 20px; font-weight: 650; letter-spacing: -0.018em; margin-bottom: 6px; }
 @media (max-width: 700px) { .ve-hero__num { font-size: 40px; } }`;
     const el = document.createElement('style');
     el.id = 'vigil-e-style';
@@ -78,33 +74,23 @@
     document.head.appendChild(el);
   }
 
-  function header(meta) {
+  function header(meta, title) {
     return `<div class="panel__hd">
-      <h2 class="panel__title">Early warning</h2>
+      <h2 class="panel__title">${title || 'Early warning'}</h2>
       <span class="panel__meta">${meta}</span>
     </div>`;
   }
 
-  function renderUntrained(reason) {
+  function renderUntrained() {
     slot.innerHTML = `<div class="panel k-rise">
-      ${header('VIGIL-E')}
-      <div class="panel__bd ve-empty">
-        <div class="ve-empty__title">Not in the live console yet</div>
-        <p class="ve-lede">VIGIL-E estimates, for events still below 1 in a million,
-        the chance that the final message crosses it — before the risk number itself does.
-        ${esc(reason)}</p>
-        <p class="ve-foot">Its research build passed its pre-registered test on ESA’s data, but a
-        re-check found that test’s baseline weakened by how its scores were pooled: against the
-        latest risk itself, VIGIL-E ranks quiet events better overall but not at the top of the
-        list (see the benchmark above). The version built on the features Kessler computes scores
-        below the latest risk itself, so no early-warning number is shown on live events.</p>
+      ${header('VIGIL-E', 'Early warning: tried and left out')}
+      <div class="panel__bd">
+        <p class="ve-lede">VIGIL-E was built to spot quiet events that later turn dangerous. Its first test
+        looked good. A re-check then showed that the comparison had been too easy: against the latest
+        chance itself, it isn’t clearly better where it counts, at the top of the list. So Kessler shows
+        no early-warning number.</p>
       </div>
     </div>`;
-  }
-
-  function renderError(message) {
-    slot.innerHTML = `<div class="panel">${header('VIGIL-E')}
-      <div class="panel__bd"><div class="empty"><strong>Couldn’t load the early-warning card</strong>${esc(message)}</div></div></div>`;
   }
 
   const GATE_WORDS = {
@@ -156,8 +142,8 @@
       ${header(`${esc(ew.version)} · trained ${esc(day(ew.trained_at))}`)}
       <div class="panel__bd">
         <p class="ve-lede">For an event whose risk is still below <strong>${thr}</strong>,
-        VIGIL-E estimates the chance that its final message crosses it. Waiting for the
-        number itself — the carry-forward rule — only flags an event once it has already crossed.</p>
+        VIGIL-E estimates the chance that its final message crosses it. The simple guess only
+        flags an event once it has already crossed.</p>
 
         <div class="ve-hero">
           <span class="ve-hero__num">${hours(lead)}</span><span class="ve-hero__unit">hours earlier</span>
@@ -223,25 +209,10 @@
     </div>`;
   }
 
-  async function load() {
-    injectStyle();
-    let card;
-    try {
-      const res = await fetch('/model/card');
-      if (!res.ok) throw new Error(`The server answered ${res.status}.`);
-      card = await res.json();
-    } catch (err) {
-      renderError(err && err.message ? ` ${err.message}` : '');
-      return;
-    }
-    if (!card || card.early_warning === undefined) {
-      renderUntrained('This server doesn’t support early warning yet.');
-    } else if (card.early_warning === null) {
-      renderUntrained('');
-    } else {
-      renderTrained(card.early_warning);
-    }
-  }
-
-  load();
+  injectStyle();
+  /* js/model.js fetches /model/card and hands it over */
+  document.addEventListener('kessler:card', ({ detail: card }) => {
+    if (card.early_warning) renderTrained(card.early_warning);
+    else renderUntrained();
+  });
 })();
