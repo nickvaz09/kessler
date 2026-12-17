@@ -100,19 +100,21 @@ def _sort_magnitude(item: dict) -> float:
     return abs(item["delta_sma_km"])
 
 
-def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
-    """Scan successive TLE pairs in the window for maneuver signatures.
+def find_maneuvers(conn, cutoff: str, known_by: str | None = None) -> list[dict]:
+    """Every maneuver signature between successive element sets newer than
+    `cutoff` (ISO epoch), unsorted and uncapped.
 
-    Window = TLE epochs within the last `since_hours` (bounds are clamped by
-    the API layer, not here). Returns items sorted by |delta| descending,
-    capped at MAX_RESULTS. See the module docstring for the heuristic.
-    """
-    cutoff = (datetime.now(timezone.utc)
-              - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
+    known_by: use only element sets Kessler had already downloaded at that
+    time (ingested_at), so a replay of the past can't see the future."""
+    sql, params = _TLES_IN_WINDOW_SQL, [cutoff]
+    if known_by is not None:
+        sql = sql.replace("WHERE t.epoch >= ?",
+                          "WHERE t.epoch >= ? AND t.ingested_at <= ?")
+        params.append(known_by)
     items: list[dict] = []
     prev = None  # (satellite_id, epoch_dt, a_km, inc_deg, mm, ndot, epoch_iso)
 
-    for row in conn.execute(_TLES_IN_WINDOW_SQL, (cutoff,)):
+    for row in conn.execute(sql, params):
         try:
             a_km, inc_deg, mm, ndot = tle_mean_elements(
                 row["line1"], row["line2"])
@@ -126,9 +128,92 @@ def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
             if dt_days > 0.0:
                 items.extend(_pair_items(row, prev, cur, dt_days))
         prev = cur
+    return items
 
+
+def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
+    """Scan successive TLE pairs in the window for maneuver signatures.
+
+    Window = TLE epochs within the last `since_hours` (bounds are clamped by
+    the API layer, not here). Returns items sorted by |delta| descending,
+    capped at MAX_RESULTS. See the module docstring for the heuristic.
+    """
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
+    items = find_maneuvers(conn, cutoff)
     items.sort(key=_sort_magnitude, reverse=True)
     return items[:MAX_RESULTS]
+
+
+# --- who steers -----------------------------------------------------------------
+# A satellite "steers" when it changed its own height at least twice in the last
+# 30 days by more than drag explains. Tilt changes don't count (they are the
+# noisy ones), and neither do orbits where dead objects trip the rule too:
+# below 350 km, where drag takes over, and elongated or high orbits, where the
+# Moon and Sun pull. scripts/validation/steering.py measures the rule on dead
+# objects, which can't steer.
+
+STEER_WINDOW_DAYS = 30
+STEER_MIN_CHANGES = 2          # one flag can be a bad element set; two rarely are
+STEER_MIN_PERIGEE_KM = 350.0
+STEER_MAX_HEIGHT_KM = 2000.0
+STEER_MAX_ECC = 0.02
+RE_KM = 6378.137
+
+
+def steering_applies(line1: str, line2: str) -> bool:
+    """Is this an orbit where the steering rule can be trusted?"""
+    try:
+        a_km = tle_mean_elements(line1, line2)[0]
+        ecc = float("0." + line2[26:33].strip())
+    except (ValueError, IndexError):
+        return False
+    return (ecc < STEER_MAX_ECC and a_km - RE_KM < STEER_MAX_HEIGHT_KM
+            and a_km * (1.0 - ecc) - RE_KM > STEER_MIN_PERIGEE_KM)
+
+
+def record_maneuvers(conn, since_hours: float = 72, now: datetime | None = None) -> int:
+    """Store the window's maneuver signatures; returns how many were new.
+    The first call on a database with history reaches back STEER_WINDOW_DAYS."""
+    now = now or datetime.now(timezone.utc)
+    if conn.execute("SELECT 1 FROM maneuvers LIMIT 1").fetchone() is None:
+        since_hours = STEER_WINDOW_DAYS * 24.0
+    cutoff = (now - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
+    found_at = now.strftime(ISO_FMT)
+    new = 0
+    for it in find_maneuvers(conn, cutoff):
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO maneuvers (satellite_id, from_epoch, to_epoch,"
+            " kind, delta_sma_km, delta_inc_deg, found_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (it["satellite_id"], it["from_epoch"], it["to_epoch"], it["kind"],
+             it["delta_sma_km"], it["delta_inc_deg"], found_at))
+        new += 1 if cur.rowcount > 0 else 0
+    conn.commit()
+    return new
+
+
+def steering(conn, satellite_ids=None, now: datetime | None = None) -> dict[int, str]:
+    """satellite_id -> epoch of its latest height change, for satellites that
+    steer (see the rule above)."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = (now - timedelta(days=STEER_WINDOW_DAYS)).strftime(ISO_FMT)
+    rows = conn.execute(
+        "SELECT m.satellite_id, COUNT(DISTINCT m.to_epoch) AS n, MAX(m.to_epoch) AS last"
+        "  FROM maneuvers m"
+        " WHERE m.to_epoch >= ? AND m.kind <> 'inclination'"
+        " GROUP BY m.satellite_id", (cutoff,)).fetchall()
+    wanted = None if satellite_ids is None else set(satellite_ids)
+    hits = {r["satellite_id"]: r["last"] for r in rows
+            if r["n"] >= STEER_MIN_CHANGES
+            and (wanted is None or r["satellite_id"] in wanted)}
+    out = {}
+    for sid, last in hits.items():
+        tle = conn.execute(
+            "SELECT line1, line2 FROM tle_history WHERE satellite_id = ?"
+            " ORDER BY epoch DESC, id DESC LIMIT 1", (sid,)).fetchone()
+        if tle is not None and steering_applies(tle["line1"], tle["line2"]):
+            out[sid] = last
+    return out
 
 
 def _pair_items(row, prev, cur, dt_days: float) -> list[dict]:
@@ -145,6 +230,7 @@ def _pair_items(row, prev, cur, dt_days: float) -> list[dict]:
 
     def item(kind: str) -> dict:
         return {
+            "satellite_id": row["satellite_id"],
             "norad_id": row["norad_id"],
             "name": row["name"],
             "kind": kind,

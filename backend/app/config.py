@@ -6,9 +6,12 @@ never hardcode thresholds or URLs.
 import os
 from pathlib import Path
 
+import httpx
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
-DB_PATH = DATA_DIR / "kessler.db"
+# KESSLER_DB_PATH points the app at another SQLite file (a copy to test on)
+DB_PATH = Path(os.environ.get("KESSLER_DB_PATH") or DATA_DIR / "kessler.db")
 MODEL_DIR = DATA_DIR / "models"
 KELVINS_DIR = DATA_DIR / "kelvins"
 FRONTEND_DIR = ROOT / "frontend"
@@ -31,12 +34,42 @@ CATALOG_GROUPS = [
     # 'last-30-days' removed 2026-08: CelesTrak dropped the group (hard 404)
 ]
 HTTP_TIMEOUT_S = 60.0
+# CelesTrak blocks addresses that keep asking for data it refuses or that
+# hasn't changed, so Kessler asks rarely: a short connect timeout, one failure
+# ends the cycle's CelesTrak calls, and the next try waits CELESTRAK_BACKOFF_H.
+# With the Space-Track full catalog on, only the membership lists of
+# PRIMARY_GROUPS are needed, once every CELESTRAK_GROUP_MAX_AGE_H.
+CELESTRAK_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+CELESTRAK_BACKOFF_H = 6.0
+CELESTRAK_GROUP_MAX_AGE_H = 12.0
+CELESTRAK_UPDATE_H = 2.0      # without Space-Track: how often its data changes
+
+# --- Watch list --------------------------------------------------------------
+# Beyond PRIMARY_GROUPS, Kessler screens every working satellite of these
+# owners (SATCAT codes), except the series below: mega-constellations and
+# military satellites, which have their own collision-avoidance teams.
+# KESSLER_WATCHLIST=0 turns the list off (small servers).
+WATCHLIST_OWNERS = () if os.environ.get("KESSLER_WATCHLIST") == "0" else ("US",)
+WATCHLIST_EXCLUDE = (
+    r"STARLINK", r"KUIPER", r"AMAZON", r"LEO-", r"USA ", r".*\(USA \d+\)",
+    r"SDA", r"PRAETORIAN", r"HBTSS", r"OPS ",
+)
 
 # --- Conjunction screening ---------------------------------------------------
 SCREENING_WINDOW_HOURS = 72        # look-ahead window from "now"
 SCREENING_COARSE_STEP_S = 60.0     # coarse propagation step
 SCREENING_THRESHOLD_KM = 15.0      # report close approaches under this range
+# The wider watch list reports closer passes only. With the position errors
+# assumed below, a pass needs to come under 0.6 km to turn critical, and public
+# data a day ahead is good to about a kilometre.
+WATCHLIST_THRESHOLD_KM = 2.0
+# Screening splits across processes. Objects whose heights never come this
+# close (on top of the reporting distance) are skipped [km].
+SCREENING_WORKERS = max(1, int(os.environ.get("KESSLER_SCREEN_WORKERS")
+                               or min(8, (os.cpu_count() or 2) - 1)))
+SCREENING_HEIGHT_MARGIN_KM = 25.0
 SCREENING_MAX_LEO_ALT_KM = 3000.0  # skip non-LEO secondaries (apogee above this)
+SCREENING_MAX_TLE_AGE_DAYS = 14.0  # older orbit data can't place an object
 # Pairs closing slower than this are co-moving, not conjuncting: docked station
 # modules, ejecta riding the same TLE state, formation flyers. Real screening
 # excludes them - a hazard needs an actual encounter velocity.
@@ -48,6 +81,24 @@ SCREENING_MIN_REL_VEL_MS = 10.0
 HARD_BODY_RADIUS_M = 10.0
 SIGMA_BASE_M = 300.0        # 1-sigma cross-track/radial position error at epoch
 SIGMA_GROWTH_M_PER_DAY = 400.0  # linear growth of 1-sigma with propagation age
+
+# --- Approach watch ----------------------------------------------------------
+# models/approach.py. A satellite is "alongside" another when all three hold:
+# their orbital planes are this close, their heights are this close, and they
+# are this near each other along the orbit. reports/validation/approaches.json
+# shows how often the rule fires at these limits and at looser ones.
+APPROACH_PLANE_DEG = 0.2
+APPROACH_HEIGHT_KM = 2.0
+APPROACH_ALONG_KM = 1000.0
+# The earlier alert: one burn turned the plane at least this much and ended in
+# another satellite's plane, at nearly its height.
+APPROACH_TURN_DEG = 0.1
+APPROACH_TURN_HEIGHT_KM = 5.0
+# An approach stays open until the pair drifts past these (wider than the
+# limits above, so one noisy element set can't close and reopen it).
+APPROACH_END_PLANE_DEG = 1.0
+APPROACH_END_HEIGHT_KM = 10.0
+APPROACH_END_ALONG_KM = 3000.0
 
 # --- Risk levels -------------------------------------------------------------
 # Operational thresholds (NASA CARA-style): Pc >= 1e-4 is maneuver-consideration
