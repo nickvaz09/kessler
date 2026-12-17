@@ -1,0 +1,25 @@
+{
+ "measured_at": "2026-12-17T20:32:38Z",
+ "warnings": 613,
+ "compared": 484,
+ "no_fresh_orbit_data": 129,
+ "within_km": 15.0,
+ "found": 479,
+ "found_percent": 98.97,
+ "time_error_s": {
+  "median": 0.5,
+  "p90": 0.98
+ },
+ "miss_error_m": {
+  "median": 292,
+  "p90": 1424
+ },
+ "hours_of_warning_left_median": 26.1,
+ "found_percent_by_km": {
+  "5": 95.87,
+  "10": 98.35,
+  "15": 98.97,
+  "25": 99.38,
+  "50": 99.79
+ }
+}
