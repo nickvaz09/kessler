@@ -59,6 +59,7 @@ ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 MAX_ELEMENT_AGE_DAYS = 5.0     # older element sets can't place a satellite
 MAX_BURN_GAP_DAYS = 3.0        # a wider gap can't tell one burn from slow drift
+LOST_AFTER_DAYS = 30.0         # no orbit data for this long ends an open alert
 LOW_ORBIT_A_KM = RE_KM + 2000.0
 LOOKAHEAD_H = 72.0             # closest pass ahead, for the live picture
 
@@ -377,8 +378,9 @@ _OPEN_SQL = """
 SELECT a.id AS id, a.mover_id AS mover_id, a.target_id AS target_id,
        a.kind AS kind, a.maneuver_at AS maneuver_at, a.closest_km AS closest_km,
        a.closest_at AS closest_at, a.last_checked_at AS last_checked_at,
-       m.name AS mover_name, m.intl_designator AS mover_intl,
-       t.name AS target_name, t.intl_designator AS target_intl
+       a.latest_json AS latest_json,
+       m.name AS mover_name, m.intl_designator AS mover_intl, m.ops_status AS mover_ops,
+       t.name AS target_name, t.intl_designator AS target_intl, t.ops_status AS target_ops
   FROM approaches a
   JOIN satellites m ON m.id = a.mover_id
   JOIN satellites t ON t.id = a.target_id
@@ -388,18 +390,28 @@ SELECT a.id AS id, a.mover_id AS mover_id, a.target_id AS target_id,
 
 def track(conn, now: datetime | None = None) -> int:
     """Refresh every open approach and close the ones that are over: the pair
-    drifted apart, or the catalog named both as one series. Returns how many
+    drifted apart, one of them came down, or the catalog named both as one
+    series. A satellite without new orbit data keeps its last known picture for
+    LOST_AFTER_DAYS: going quiet is not the same as leaving. Returns how many
     are still open."""
     now = (now or datetime.now(timezone.utc)).replace(microsecond=0)
     still_open = 0
     for r in conn.execute(_OPEN_SQL).fetchall():
-        if flies_together({"name": r["mover_name"], "intl_designator": r["mover_intl"]},
-                          {"name": r["target_name"], "intl_designator": r["target_intl"]}):
+        down = "D" in (r["mover_ops"], r["target_ops"])
+        if down or flies_together(
+                {"name": r["mover_name"], "intl_designator": r["mover_intl"]},
+                {"name": r["target_name"], "intl_designator": r["target_intl"]}):
             conn.execute("UPDATE approaches SET status = 'ended' WHERE id = ?", (r["id"],))
             continue
         g = picture(conn, r["mover_id"], r["target_id"], now)
         if g is None:
             still_open += 1
+            continue
+        if g["data_age_h"] > MAX_ELEMENT_AGE_DAYS * 24.0 and r["latest_json"]:
+            lost = g["data_age_h"] > LOST_AFTER_DAYS * 24.0
+            still_open += not lost
+            conn.execute("UPDATE approaches SET status = ? WHERE id = ?",
+                         ("ended" if lost else "active", r["id"]))
             continue
         status = "ended" if _has_left(r["kind"], g) else "active"
         still_open += status == "active"

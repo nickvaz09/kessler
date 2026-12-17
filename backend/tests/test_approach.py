@@ -244,6 +244,23 @@ def test_a_pair_the_catalog_renames_as_one_series_is_closed(conn):
     assert approach.track(conn, NOW) == 0
 
 
+def test_an_approach_ends_when_a_satellite_comes_down(conn):
+    a, _ = _arrival(conn)
+    approach.update(conn, NOW)
+    conn.execute("UPDATE satellites SET ops_status = 'D' WHERE id = ?", (a,))
+    assert approach.track(conn, NOW) == 0
+
+
+def test_going_quiet_keeps_the_last_picture_for_a_month(conn):
+    _arrival(conn)
+    approach.update(conn, NOW)
+    before = conn.execute("SELECT latest_json FROM approaches").fetchone()[0]
+    assert approach.track(conn, NOW + timedelta(days=10)) == 1
+    row = conn.execute("SELECT status, latest_json FROM approaches").fetchone()
+    assert (row["status"], row["latest_json"]) == ("active", before)
+    assert approach.track(conn, NOW + timedelta(days=40)) == 0
+
+
 def test_moving_alongside_supersedes_the_plane_alert(conn):
     a, b = _arrival(conn)
     plane = {"kind": "plane", "mover": {"id": a}, "target": {"id": b},
