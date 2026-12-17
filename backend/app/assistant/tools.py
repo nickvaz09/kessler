@@ -1065,16 +1065,17 @@ def _tool_get_changes(rt, args):
         result = _call_supported(fn, {"conn": rt.conn, "since_run": "latest-1"})
     except HTTPException as exc:
         raise ToolError(str(exc.detail))
-    # A big refresh can diff THOUSANDS of conjunctions; serializing them all
-    # into one tool_result once produced a 2.6M-token prompt (a hard API
-    # reject). Cap every list, keep the true totals.
-    if isinstance(result, dict):
-        for key, value in list(result.items()):
-            if isinstance(value, list) and len(value) > _CHANGES_LIST_CAP:
-                result[key] = value[:_CHANGES_LIST_CAP]
-                result[f"{key}_total"] = len(value)
-                result[f"{key}_truncated"] = len(value) - _CHANGES_LIST_CAP
-    return result
+    # A big refresh can diff THOUSANDS of conjunctions: the lists are cut, the
+    # counts are not. Say so in the result - the lists' lengths were once
+    # reported as totals ("60 new events") when there were hundreds.
+    out = {k: v for k, v in result.items() if not isinstance(v, list)}
+    out["note"] = (f"counts and detail are the true totals. The lists below are"
+                   f" examples, highest risk first, at most {_CHANGES_LIST_CAP}"
+                   " each: never report a list's length as a count.")
+    for key, value in result.items():
+        if isinstance(value, list):
+            out[key] = value[:_CHANGES_LIST_CAP]
+    return out
 
 
 def _tool_get_passes(rt, args):
@@ -1299,34 +1300,17 @@ def _tool_get_anomalies(rt, args):
     hours = _optional_int(args, "hours")
     hours = (ANOMALY_DEFAULT_HOURS if hours is None
              else max(1, min(ANOMALY_MAX_HOURS, hours)))
-    # Contract: models/anomaly.py scan_tle_deltas(conn, since_hours=48) (built
-    # in parallel); the GET /anomalies handler in api/anomalies.py wraps the
-    # same logic - try the model first, degrade to the API module.
-    fn = _first_callable(_optional_module("backend.app.models.anomaly"),
-                         ("scan_tle_deltas", "scan_deltas", "scan"))
-    if fn is None:
-        fn = _first_callable(_optional_module("backend.app.api.anomalies"),
-                             ("get_anomalies", "list_anomalies", "anomalies"))
-    if fn is None:
-        raise ToolError("anomaly scanning is unavailable "
-                        "(models.anomaly / api.anomalies is not deployed)")
-    try:
-        result = _call_supported(fn, {"conn": rt.conn,
-                                      "since_hours": hours, "hours": hours})
-    except HTTPException as exc:
-        raise ToolError(str(exc.detail))
-    if isinstance(result, list):
-        out = {"items": result}
-    elif isinstance(result, dict):
-        out = dict(result)
-    else:
-        out = {"items": result}
-    out.setdefault("hours", hours)
-    items = out.get("items")
-    if isinstance(items, list):
-        out.setdefault("count", len(items))
-    out["note"] = ANOMALY_HEURISTIC_NOTE
-    return out
+    from backend.app.models import anomaly
+    found = anomaly.scan(rt.conn, since_hours=hours)
+    return {
+        "hours": hours,
+        "total": found["total"],
+        "satellites": found["satellites"],
+        "shown": len(found["items"]),
+        "note": ANOMALY_HEURISTIC_NOTE
+        + " `items` holds only the largest changes; `total` counts them all.",
+        "items": found["items"],
+    }
 
 
 def _norad_from_line1(line1) -> int | None:

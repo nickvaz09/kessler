@@ -260,7 +260,7 @@ def client(tmp_path, monkeypatch):
 def test_changes_default_compares_last_two_completed_runs(client):
     body = client.get("/changes").json()
     assert set(body) == {"since", "now", "new_conjunctions", "level_changes",
-                         "resolved", "counts"}
+                         "resolved", "counts", "detail"}
     assert body["since"] == {"run_id": 1, "finished_at": T1}
     # run 3 has no finished_at: an in-flight run is never a boundary.
     assert body["now"] == {"run_id": 2, "finished_at": T2}
@@ -288,6 +288,9 @@ def test_changes_default_compares_last_two_completed_runs(client):
         "last_level": "elevated",
     }]
     assert body["counts"] == {"new": 1, "level_changes": 2, "resolved": 1}
+    assert body["detail"] == {
+        "new_critical": 0, "new_elevated": 1, "rose_to_critical": 2, "rose": 2,
+        "dropped": 0, "dropped_to_nominal": 0, "resolved_critical": 0}
 
 
 def test_changes_since_run_param(client):

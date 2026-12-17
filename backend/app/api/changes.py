@@ -80,6 +80,22 @@ def _empty_diff(since_row, now_row) -> dict:
         "level_changes": [],
         "resolved": [],
         "counts": {"new": 0, "level_changes": 0, "resolved": 0},
+        "detail": _detail([], [], []),
+    }
+
+
+def _detail(new_items, level_changes, resolved) -> dict:
+    """The counts a person asks for next, over the full lists."""
+    def up(ch):
+        return _LEVEL_RANK[ch["to_level"]] > _LEVEL_RANK[ch["from_level"]]
+    return {
+        "new_critical": sum(i["risk_level"] == "critical" for i in new_items),
+        "new_elevated": sum(i["risk_level"] == "elevated" for i in new_items),
+        "rose_to_critical": sum(ch["to_level"] == "critical" for ch in level_changes),
+        "rose": sum(up(ch) for ch in level_changes),
+        "dropped": sum(not up(ch) for ch in level_changes),
+        "dropped_to_nominal": sum(ch["to_level"] == "nominal" for ch in level_changes),
+        "resolved_critical": sum(r["last_level"] == "critical" for r in resolved),
     }
 
 
@@ -169,4 +185,5 @@ def get_changes(since_run: str | None = Query(None), conn=Depends(db.get_db)):
             "level_changes": len(level_changes),
             "resolved": len(resolved),
         },
+        "detail": _detail(new_items, level_changes, resolved),
     }

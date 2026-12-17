@@ -2,7 +2,8 @@
 
 Thin route over models.anomaly.scan_tle_deltas. The router include lives in
 main.py; this module only defines the route. `hours` is clamped to 6..168 - clamped, not
-rejected, per contract - and the scan itself caps results at 50.
+rejected, per contract - and the list holds the 50 largest changes, while
+`total` and `satellites` count all of them.
 """
 from fastapi import APIRouter, Depends, Query
 
@@ -20,10 +21,12 @@ METHOD_LABEL = "element-delta heuristic — TLE-derived, not confirmed maneuvers
 @router.get("/anomalies")
 def get_anomalies(hours: int = Query(48), conn=Depends(db.get_db)):
     clamped = max(HOURS_MIN, min(HOURS_MAX, hours))
-    items = anomaly.scan_tle_deltas(conn, since_hours=clamped)
+    found = anomaly.scan(conn, since_hours=clamped)
     return {
         "hours": clamped,
-        "count": len(items),
+        "count": len(found["items"]),
+        "total": found["total"],
+        "satellites": found["satellites"],
         "method": METHOD_LABEL,
-        "items": items,
+        "items": found["items"],
     }

@@ -131,18 +131,26 @@ def find_maneuvers(conn, cutoff: str, known_by: str | None = None) -> list[dict]
     return items
 
 
-def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
-    """Scan successive TLE pairs in the window for maneuver signatures.
-
-    Window = TLE epochs within the last `since_hours` (bounds are clamped by
-    the API layer, not here). Returns items sorted by |delta| descending,
-    capped at MAX_RESULTS. See the module docstring for the heuristic.
-    """
+def scan(conn, since_hours: float = 48) -> dict:
+    """Maneuver signatures in successive TLE pairs of the last `since_hours`
+    (bounds are clamped by the API layer, not here): the MAX_RESULTS largest,
+    with `total` and `satellites` counting all of them. See the module
+    docstring for the heuristic."""
     cutoff = (datetime.now(timezone.utc)
               - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
-    items = find_maneuvers(conn, cutoff)
-    items.sort(key=_sort_magnitude, reverse=True)
-    return items[:MAX_RESULTS]
+    found = find_maneuvers(conn, cutoff)
+    found.sort(key=_sort_magnitude, reverse=True)
+    return {
+        "total": len(found),
+        "satellites": len({it["satellite_id"] for it in found}),
+        "items": [{k: v for k, v in it.items() if k != "satellite_id"}
+                  for it in found[:MAX_RESULTS]],
+    }
+
+
+def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
+    """Just the items of scan()."""
+    return scan(conn, since_hours)["items"]
 
 
 # --- who steers -----------------------------------------------------------------

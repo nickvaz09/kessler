@@ -284,10 +284,12 @@ def client(tmp_path, monkeypatch):
 
 def test_get_anomalies_shape(client):
     body = client.get("/anomalies").json()
-    assert set(body) == {"hours", "count", "method", "items"}
+    assert set(body) == {"hours", "count", "total", "satellites", "method", "items"}
     assert body["hours"] == 48
     assert body["count"] == len(body["items"]) == 1
+    assert body["total"] == body["satellites"] == 1
     item = body["items"][0]
+    assert "satellite_id" not in item          # internal id
     assert item["kind"] == "sma_raise"
     assert item["norad_id"] == 90020
     assert "heuristic" in body["method"]

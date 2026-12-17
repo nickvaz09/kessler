@@ -1247,18 +1247,17 @@ def test_optimize_maneuver_validation_and_unavailable(seeded_db, monkeypatch):
     assert "unavailable" in json.loads(blocks[2]["content"])["error"]
 
 
-def test_get_anomalies_defaults_clamp_and_wrap(seeded_db, monkeypatch):
-    anomaly = types.ModuleType("backend.app.models.anomaly")
+def test_get_anomalies_defaults_clamp_and_true_totals(seeded_db, monkeypatch):
+    from backend.app.models import anomaly
     windows = []
 
-    def scan_tle_deltas(conn, since_hours=48):
+    def scan(conn, since_hours=48):
         windows.append(since_hours)
-        return [{"norad_id": 25544, "name": "ISS (ZARYA)",
-                 "kind": "sma_raise", "delta_sma_km": 1.2}]
+        return {"total": 212, "satellites": 140,
+                "items": [{"norad_id": 25544, "name": "ISS (ZARYA)",
+                           "kind": "sma_raise", "delta_sma_km": 1.2}]}
 
-    anomaly.scan_tle_deltas = scan_tle_deltas
-    monkeypatch.setitem(sys.modules, "backend.app.models.anomaly", anomaly)
-
+    monkeypatch.setattr(anomaly, "scan", scan)
     fake = FakeClient([
         resp(
             [
@@ -1275,23 +1274,32 @@ def test_get_anomalies_defaults_clamp_and_wrap(seeded_db, monkeypatch):
     payload = json.loads(blocks[0]["content"])
     assert "is_error" not in blocks[0]
     assert payload["hours"] == 48
-    assert payload["count"] == 1
+    assert (payload["total"], payload["satellites"], payload["shown"]) == (212, 140, 1)
     assert payload["items"][0]["kind"] == "sma_raise"
     assert "not confirmed maneuvers" in payload["note"]
 
 
-def test_get_anomalies_unavailable_is_clear_tool_error(seeded_db, monkeypatch):
-    # neither the models module nor the api module resolves -> ToolError
-    monkeypatch.setitem(sys.modules, "backend.app.models.anomaly", None)
-    monkeypatch.setitem(sys.modules, "backend.app.api.anomalies", None)
+def test_get_changes_reports_true_totals_for_cut_lists(seeded_db, monkeypatch):
+    """The AI once wrote "60 new events" when there were hundreds: the tool gave
+    it the length of a shortened list as the total."""
+    from backend.app.api import changes
+    full = {"since": None, "now": None,
+            "new_conjunctions": [{"id": i} for i in range(60)],
+            "level_changes": [], "resolved": [],
+            "counts": {"new": 412, "level_changes": 0, "resolved": 0},
+            "detail": {"new_critical": 3}}
+    monkeypatch.setattr(changes, "get_changes", lambda since_run=None, conn=None: full)
     fake = FakeClient([
-        resp([tool_use("tu_1", "get_anomalies", {})], stop="tool_use"),
+        resp([tool_use("tu_1", "get_changes", {})], stop="tool_use"),
         resp([text_block("ok")]),
     ])
     _chat(fake)
-    block = fake.messages.calls[1]["messages"][-1]["content"][0]
-    assert block["is_error"] is True
-    assert "unavailable" in json.loads(block["content"])["error"]
+    payload = json.loads(
+        fake.messages.calls[1]["messages"][-1]["content"][0]["content"])
+    assert payload["counts"]["new"] == 412 and payload["detail"]["new_critical"] == 3
+    assert len(payload["new_conjunctions"]) == 25
+    assert "true totals" in payload["note"]
+    assert not any(k.endswith(("_total", "_truncated")) for k in payload)
 
 
 # --- narration ----------------------------------------------------------------
