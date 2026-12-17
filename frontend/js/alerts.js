@@ -1,15 +1,18 @@
 /* Kessler - alerts page (an inbox for triage).
-   Elevated + critical active conjunctions as clear alert rows: risk pill,
-   the two objects, closest approach as a live human countdown, miss
+   Approach alerts first, then elevated + critical active conjunctions as
+   clear alert rows: risk pill, who can act, the two objects with their
+   status and owner, closest approach as a live human countdown, miss
    distance, probability (with plain-language odds), a trend sparkline of
    the probability history, and actions (Globe, Simulate, Details).
-   - Two risk-filtered /conjunctions?risk= fetches per poll (CONTRACTS.md)
-     so the feed is never silently truncated by an unfiltered page limit;
-     the summary counts come from /status (authoritative).
+   - It opens on what someone can act on; pairs of dead objects are one
+     click away.
+   - Two /conjunctions?risk=&who= fetches per poll (CONTRACTS.md) so the
+     feed is never silently truncated by an unfiltered page limit; the
+     summary counts come from /status (authoritative).
    - The list renders at most PAGE rows at a time; "Show more" reveals
      +PAGE from the already-fetched buckets, and an honest "Showing X of Y"
      line closes the list only when the fetch cap is below the server count.
-   - A client-side All / Critical / Elevated filter narrows the inbox.
+   - A client-side risk filter narrows the inbox.
    - Polls every 60 s with .is-refetching; on failure shows the banner and
      keeps the last data. Empty states stay honest: an empty catalog or a
      failed refresh is "no data", never an all-clear (render()).
@@ -28,14 +31,14 @@
   const els = {
     list: document.getElementById('alert-list'),
     error: document.getElementById('error-banner'),
-    hdrStatus: document.getElementById('hdr-status'),
-    sumActive: document.getElementById('sum-active'),
-    sumCritical: document.getElementById('sum-critical'),
-    sumElevated: document.getElementById('sum-elevated'),
+    sumSomeone: document.getElementById('sum-someone'),
+    sumApproach: document.getElementById('sum-approach'),
+    sumNobody: document.getElementById('sum-nobody'),
     sumAsOf: document.getElementById('sum-asof'),
     sumWindow: document.getElementById('sum-window'),
     queueMeta: document.getElementById('queue-meta'),
     filter: document.getElementById('alert-filter'),
+    who: document.getElementById('who-filter'),
     slWindow: document.getElementById('sl-window'),
     slDemo: document.getElementById('sl-demo'),
     slAuto: document.getElementById('sl-auto'),
@@ -46,23 +49,18 @@
     reentryMore: document.getElementById('reentry-more'),
   };
 
-  const TYPE_LABELS = { PAYLOAD: 'Payload', DEBRIS: 'Debris', 'ROCKET BODY': 'Rocket body', UNKNOWN: 'Unknown' };
-
   let hasData = false;
   let alertItems = [];      /* fetched alerts (<=1000/bucket), critical first */
   let alertTotal = 0;       /* API count across both risk buckets */
   let visibleRows = PAGE;
-  let filter = 'all';
+  let filter = 'all';       /* 'all' | 'critical' | 'elevated' */
+  let who = 'someone';      /* 'someone' | 'nobody' | '' (both) */
+  let approaches = [];      /* open approach alerts */
   let lastStatus = null;
   let lastOkAt = null;
   let reentryAll = false;
 
   FMT.startUtcClock(document.getElementById('utc-clock'));
-
-  function typeLabel(t) {
-    const k = String(t || 'UNKNOWN').toUpperCase();
-    return TYPE_LABELS[k] || (k.charAt(0) + k.slice(1).toLowerCase());
-  }
 
   /* --- rendering ---------------------------------------------------------- */
 
@@ -71,7 +69,7 @@
   }
 
   function trendOf(values) {
-    if (values.length < 2) return { word: values.length ? 'One message' : '', cls: '' };
+    if (values.length < 2) return { word: '', cls: '' };
     const d = values[values.length - 1] - values[0];   /* decades (log10) */
     if (d > 0.5) return { word: 'Rising', cls: 'is-up' };
     if (d < -0.5) return { word: 'Falling', cls: 'is-down' };
@@ -100,10 +98,10 @@
       `<article class="ar ar--${level}" data-id="${FMT.esc(c.id)}">` +
         `<div class="ar-main">` +
           `<div class="ar-top"><span class="chip chip--${level}">${level === 'critical' ? 'Critical' : 'Elevated'}</span>` +
-          `<span class="ar-id">Event <span class="code">${FMT.esc(c.id)}</span></span></div>` +
+          `${KWatch.whoChip(c.who)}<span class="ar-id">Event <span class="code">${FMT.esc(c.id)}</span></span></div>` +
           `<div class="ar-pair">${objectLink(p)}<span class="ar-and" aria-label="and">↔</span>${objectLink(s)}</div>` +
-          `<div class="ar-sub">${FMT.esc(typeLabel(p.object_type))} <span class="code">${FMT.esc(p.norad_id)}</span>` +
-          ` · ${FMT.esc(typeLabel(s.object_type))} <span class="code">${FMT.esc(s.norad_id)}</span></div>` +
+          `<div class="ar-sub"><span>${KWatch.statusLine(p)} <span class="code">${FMT.esc(p.norad_id)}</span></span>` +
+          `<span>${KWatch.statusLine(s)} <span class="code">${FMT.esc(s.norad_id)}</span></span></div>` +
         `</div>` +
         `<div class="ar-cell ar-when">` +
           `<div class="ar-k">Closest approach in</div>` +
@@ -116,14 +114,14 @@
           `<div class="ar-s">at ${FMT.esc(FMT.vel(c.relative_velocity_ms))}</div>` +
         `</div>` +
         `<div class="ar-cell">` +
-          `<div class="ar-k" title="Probability of collision (Pc), ${FMT.esc(c.model_version || 'model')}">Probability</div>` +
-          `<div class="ar-v ar-v--${level}">${FMT.esc(FMT.pc(effectivePc))}</div>` +
-          `<div class="ar-s">about ${FMT.esc(FMT.pcOdds(effectivePc))}</div>` +
+          `<div class="ar-k" title="Probability of collision (Pc), ${FMT.esc(c.model_version || 'model')}">Collision chance</div>` +
+          `<div class="ar-v ar-v--${level}">${FMT.esc(FMT.pcOdds(effectivePc))}</div>` +
+          `<div class="ar-s">${FMT.esc(FMT.pc(effectivePc))}</div>` +
         `</div>` +
         `<div class="ar-cell ar-trend">` +
           `<div class="ar-k">Trend</div>` +
           `<div class="ar-spark">${values.length ? '<canvas class="spark" aria-hidden="true"></canvas>' : '<span class="faint">—</span>'}</div>` +
-          `<div class="ar-s ${tr.cls}">${FMT.esc(tr.word)}${cdms ? ` · ${FMT.num(cdms)} message${cdms === 1 ? '' : 's'}` : ''}</div>` +
+          `<div class="ar-s ${tr.cls}">${[tr.word, cdms ? `${FMT.num(cdms)} message${cdms === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</div>` +
         `</div>` +
         `<div class="ar-actions">` +
           `<a class="btn btn--xs" href="${globeHref}" aria-label="Show event ${FMT.esc(c.id)} on the globe">${ICON_GLOBE}Globe</a>` +
@@ -131,6 +129,27 @@
           `<a class="btn btn--xs btn--ghost" href="${detailHref}">Details</a>` +
         `</div>` +
       `</article>`
+    );
+  }
+
+  /* an approach alert: no countdown and no collision chance, but a neighbor */
+  function approachRow(a) {
+    const l = a.latest || a.after || {};
+    const cell = (k, v, s) => `<div class="ar-cell"><div class="ar-k">${k}</div><div class="ar-v">${v}</div><div class="ar-s">${s}</div></div>`;
+    return (
+      '<article class="ar ar--approach">' +
+        '<div class="ar-main">' +
+          `<div class="ar-top"><span class="chip chip--elevated">Approach</span><span class="ar-id">Alert <span class="code">A${FMT.esc(a.id)}</span></span></div>` +
+          `<div class="ar-pair">${objectLink(a.mover)}<span class="ar-and">${a.kind === 'plane' ? 'turned into the plane of' : 'is in the orbit of'}</span>${objectLink(a.target)}</div>` +
+          `<div class="ar-sub"><span>${KWatch.statusLine(a.mover)} <span class="code">${FMT.esc(a.mover.norad_id)}</span></span>` +
+          `<span>${KWatch.statusLine(a.target)} <span class="code">${FMT.esc(a.target.norad_id)}</span></span></div>` +
+        '</div>' +
+        cell('Apart now', FMT.esc(KWatch.kmText(KWatch.apart(a))), l.next72_min_km != null ? `${FMT.esc(KWatch.kmText(l.next72_min_km))} nearest in 72 h` : '') +
+        cell('Nearest so far', FMT.esc(KWatch.kmText(a.closest_km)), FMT.esc(a.closest_at ? KWatch.dayOf(a.closest_at) : '')) +
+        cell('Planes apart', `${Number(l.plane_deg || 0).toFixed(2)}°`, `${FMT.esc(FMT.km(Math.abs(l.height_km || 0), 1))} in height`) +
+        cell('Alert since', FMT.esc(KWatch.dayOf(a.detected_at)), a.origin === 'replay' ? 'found in stored data' : '') +
+        `<div class="ar-actions"><a class="btn btn--xs" href="/watch.html#A${encodeURIComponent(a.id)}">See the approach</a></div>` +
+      '</article>'
     );
   }
 
@@ -156,9 +175,10 @@
   }
 
   function render() {
-    if (alertItems.length === 0) {
+    const st = lastStatus || {};
+    const near = who !== 'nobody' && filter === 'all' ? approaches : [];
+    if (!alertItems.length && !near.length && !st.critical_count && !st.elevated_count) {
       /* an empty catalog or a failed refresh is "no data", never all-clear */
-      const st = lastStatus || {};
       const noData = !(Number(st.catalog_size) > 0);
       els.queueMeta.textContent = '';
       els.list.innerHTML = noData
@@ -179,44 +199,43 @@
       return;
     }
     const items = filtered();
-    if (!items.length) {
+    if (!items.length && !near.length) {
       els.queueMeta.textContent = '';
-      els.list.innerHTML = emptyHtml(`No ${filter} alerts`, 'Switch to All to see the rest of the inbox.');
+      els.list.innerHTML = emptyHtml('Nothing here right now', 'Other filters above have alerts.');
       return;
     }
     const shown = items.slice(0, visibleRows);
-    let html = shown.map(alertRow).join('');
+    let html = near.map(approachRow).join('') + shown.map(alertRow).join('');
     if (items.length > shown.length) {
       html += `<button type="button" class="load-more js-load-more">Show more · ${FMT.num(shown.length)} of ${FMT.num(items.length)} shown</button>`;
     } else if (filter === 'all' && alertTotal > alertItems.length) {
       html += `<div class="alerts-end">Showing the ${FMT.num(alertItems.length)} highest-risk of ${FMT.num(alertTotal)} alerts.</div>`;
     }
     els.list.innerHTML = html;
-    els.queueMeta.textContent = `${FMT.num(items.length)} ${items.length === 1 ? 'alert' : 'alerts'}`;
+    const n = near.length + (filter === 'all' ? alertTotal : items.length);
+    els.queueMeta.textContent = `${FMT.num(n)} ${n === 1 ? 'alert' : 'alerts'}`;
     drawSparks();
   }
 
   /* Counts come from /status - the item lists are pages and must never drive
      the headline numbers. */
   function renderSummary(st) {
-    const critical = Number(st.critical_count) || 0;
-    const elevated = Number(st.elevated_count) || 0;
-    els.sumActive.textContent = FMT.num(critical + elevated);
-    els.sumCritical.textContent = FMT.num(critical);
-    els.sumElevated.textContent = FMT.num(elevated);
-    els.sumCritical.classList.toggle('is-critical', critical > 0);
-    els.sumElevated.classList.toggle('is-elevated', elevated > 0);
+    const nobody = Number(st.critical_nobody) || 0;
+    const someone = (Number(st.critical_count) || 0) - nobody;
+    els.sumSomeone.textContent = FMT.num(someone);
+    els.sumNobody.textContent = FMT.num(nobody);
+    els.sumApproach.textContent = FMT.num(approaches.length);
+    els.sumSomeone.classList.toggle('is-critical', someone > 0);
+    els.sumApproach.classList.toggle('is-elevated', approaches.length > 0);
     lastOkAt = new Date().toISOString();
     tickAsOf();
   }
 
-  /* C8: the tile says when the CATALOG was last updated (/status
-     last_ingest_at - same source as the header pill); when this page last
-     checked the server is secondary text. */
+  /* the tile says when the catalog was last updated (/status last_ingest_at,
+     same source as the header pill); when this page last checked the server
+     is secondary text */
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
   function tickAsOf() {
-    const label = els.sumAsOf.previousElementSibling;
-    if (label && label.textContent !== 'Catalog updated') label.textContent = 'Catalog updated';
     const st = lastStatus || {};
     if (st.last_ingest_at) {
       els.sumAsOf.textContent = cap(FMT.rel(st.last_ingest_at));
@@ -232,7 +251,6 @@
   function renderStatus(st) {
     lastStatus = st;
     tickAsOf();
-    /* #hdr-status is filled by theme.js (one format on every page) */
     if (st.window_hours != null) {
       els.slWindow.textContent = st.window_hours;
     }
@@ -275,6 +293,15 @@
       x.setAttribute('aria-pressed', String(x === b));
     }
     render();
+  });
+
+  els.who.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-who]');
+    if (!b || b.dataset.who === who) return;
+    who = b.dataset.who;
+    visibleRows = PAGE;
+    for (const x of els.who.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    refresh();
   });
 
   KTheme.onChange(drawSparks);
@@ -374,14 +401,24 @@
 
   /* --- polling ---------------------------------------------------------------- */
 
+  async function openApproaches() {
+    const res = await fetch('/approaches');
+    if (!res.ok) throw new Error(`approaches: ${res.status}`);
+    return (await res.json()).items.filter((a) => a.status === 'active' && !a.expected);
+  }
+
   async function refresh() {
     els.list.classList.add('is-refetching');
+    const asked = who;
     try {
-      const [st, crit, elev] = await Promise.all([
+      const [st, near, crit, elev] = await Promise.all([
         API.status(),
-        API.conjunctions({ status: 'active', risk: 'critical', limit: 1000 }),
-        API.conjunctions({ status: 'active', risk: 'elevated', limit: 1000 }),
+        openApproaches(),
+        API.conjunctions({ status: 'active', risk: 'critical', who, limit: 1000 }),
+        API.conjunctions({ status: 'active', risk: 'elevated', who, limit: 1000 }),
       ]);
+      if (asked !== who) return;              /* the filter moved on meanwhile */
+      approaches = near;
       /* critical first, each bucket in API order (effective risk desc, TCA asc) */
       alertItems = [...(crit.items || []), ...(elev.items || [])];
       alertTotal = (Number(crit.count) || 0) + (Number(elev.count) || 0);
