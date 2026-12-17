@@ -967,7 +967,7 @@
     notes.push(`Screened with SGP4 on public TLEs against catalog objects with apogee below ${nf(MAX_LEO_APOGEE_KM)} km; approaches under ${SCREEN_THRESHOLD_KM} km are reported.`);
     notes.push('Collision probability is a screening estimate that assumes TLE-class position uncertainty, not operator covariance. Risk levels come from the server (attention at 1 in a million and above).');
     if (hypothetical) notes.push('This is a hypothetical orbit: one arbitrary position in a circular orbit at the altitude and inclination you entered. Your real launch slot will meet different objects.');
-    if (st && st.has_demo_data) notes.push('This server also holds labeled demo CDM sequences for trend charts; they do not affect this screen.');
+    if (st && st.has_demo_data) notes.push('This server also holds example message histories for the trend charts. They do not change this result.');
     notes.push(`Results are computed on demand and not stored. ${run.created ? 'Your satellite was added to your fleet' : 'Your satellite was already in your fleet'}, where you can re-screen it any time.`);
     html += `<p class="st-fine">${notes.map(esc).join(' ')}</p>`;
     html += '<div class="st-again"><button class="btn btn--ghost" type="button" id="again-btn">Protect another satellite</button></div>';
