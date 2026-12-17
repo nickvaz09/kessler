@@ -122,6 +122,24 @@ def _early_warning_section(conn) -> dict | None:
     }
 
 
+_live = {"key": None, "counts": None}
+
+
+def _live_counts(conn) -> dict:
+    """What the model has scored so far. Counting reads the whole table, so the
+    result is kept until a prediction is added."""
+    newest = conn.execute("SELECT MAX(id) FROM risk_predictions").fetchone()[0]
+    key = (str(config.DB_PATH), newest)
+    if _live["key"] != key:
+        row = conn.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT conjunction_id), MAX(prediction_time)"
+            " FROM risk_predictions").fetchone()
+        _live.update(key=key, counts={"predictions_total": row[0],
+                                      "conjunctions_scored": row[1],
+                                      "last_prediction_at": row[2]})
+    return dict(_live["counts"])
+
+
 BENCHMARK_CARD = "backend/app/models/lab/benchmark.json"
 
 
@@ -164,11 +182,6 @@ def get_model_card(conn=Depends(db.get_db)):
         target = model.target if model.booster is not None else None
         trained_at = None
 
-    live_row = conn.execute(
-        "SELECT COUNT(*), COUNT(DISTINCT conjunction_id), MAX(prediction_time)"
-        " FROM risk_predictions"
-    ).fetchone()
-
     return {
         "early_warning": _early_warning_section(conn),
         "version": version,
@@ -177,9 +190,5 @@ def get_model_card(conn=Depends(db.get_db)):
         "heuristic": model.booster is None,
         "metrics": metrics,
         "feature_importance": _feature_importance(model.booster, FEATURE_NAMES),
-        "live": {
-            "predictions_total": live_row[0],
-            "conjunctions_scored": live_row[1],
-            "last_prediction_at": live_row[2],
-        },
+        "live": _live_counts(conn),
     }

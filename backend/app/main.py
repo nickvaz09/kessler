@@ -105,6 +105,20 @@ def scheduler_loop(interval_h: float, stop_event: threading.Event,
         refresh_fn()
 
 
+def _warm() -> None:
+    """Load the model and read the active events before the first visitor asks:
+    together a few seconds on a cold start. The API modules keep both."""
+    try:
+        conn = db.get_conn()
+        try:
+            status.get_status(conn)
+            model.get_model_card(conn)
+        finally:
+            conn.close()
+    except Exception as exc:  # a warm-up must never matter
+        print(f"[warm] skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
@@ -116,6 +130,8 @@ async def lifespan(app: FastAPI):
         conn.close()
     from backend.app import spaceweather
     spaceweather.warm()  # first NOAA fetch in the background (never blocks startup)
+    if config.ACTIVE_CACHE_S:
+        threading.Thread(target=_warm, name="kessler-warm", daemon=True).start()
     stop_event = threading.Event()
     interval_h = config.refresh_interval_h()
     if interval_h:
