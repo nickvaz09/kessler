@@ -320,7 +320,7 @@
     if (!items.length) {
       els.list.innerHTML =
         `<li class="st-opt st-opt--empty" role="option" aria-disabled="true">No tracked object matches “${esc(q)}”. ` +
-        'Try another spelling, a NORAD id, or paste a TLE.</li>';
+        'Try another spelling, a NORAD ID, or paste a TLE.</li>';
     } else {
       els.list.innerHTML = items.map((o, i) => {
         const orbit = orbitText(o);
