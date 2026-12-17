@@ -317,17 +317,26 @@ const KWatch = (() => {
       }
       el('path', { d: wash, class: 'dist__wash' }, svg);
       el('path', { d: line, class: 'dist__line' }, svg);
-      /* flags: two rows of labels so neighbors don't collide */
-      const rows = [-1e9, -1e9];
-      for (const m of [...(o.marks || [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
-        const t = Date.parse(m.at);
-        if (t < t0 - DAY_MS || t > t1 + DAY_MS) continue;
-        const mx = Math.min(W - M.r, Math.max(M.l, x(t)));
-        const width = m.label.length * 6.4 + 10;
-        const flip = mx + width > W - M.r;
-        const left = flip ? mx - width : mx;
-        const row = rows[0] < left ? 0 : 1;
-        rows[row] = left + width + 8;
+      /* flags sit in two rows, placed so that no label touches another one
+         or is crossed by another flag's line */
+      const flags = (o.marks || []).map((m) => ({ ...m, t: Date.parse(m.at) }))
+        .filter((m) => m.t >= t0 - DAY_MS && m.t <= t1 + DAY_MS)
+        .map((m) => {
+          const mx = Math.min(W - M.r, Math.max(M.l, x(m.t)));
+          const width = m.label.length * 6.4 + 10;
+          const flip = mx + width > W - M.r;
+          return { ...m, mx, flip, a: flip ? mx - width : mx, b: flip ? mx : mx + width };
+        });
+      const clashes = (rows) => flags.reduce((sum, f, i) => sum + rows[i] * 0.1 +
+        flags.reduce((n, g, j) => (i === j ? n : n +
+          (rows[i] === rows[j] && f.a < g.b + 8 && g.a < f.b + 8 ? 10 : 0) +
+          (rows[j] <= rows[i] && g.mx > f.a && g.mx < f.b ? 1 : 0)), 0), 0);
+      const best = Array.from({ length: 2 ** flags.length },
+        (_, k) => flags.map((f, i) => (k >> i) & 1))
+        .reduce((a, b) => (clashes(b) < clashes(a) ? b : a));
+      for (const [i, m] of flags.entries()) {
+        const { mx, flip } = m;
+        const row = best[i];
         const g = el('g', { class: `flag ${m.tone ? `flag--${m.tone}` : ''}` }, svg);
         el('line', { x1: mx, x2: mx, y1: 12 + row * 17, y2: H - M.b, class: 'flag__line' }, g);
         el('circle', { cx: mx, cy: 12 + row * 17, r: 3.5, class: 'flag__dot' }, g);
