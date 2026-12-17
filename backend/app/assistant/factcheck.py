@@ -107,6 +107,7 @@ class Facts:
         self._levels: dict[str, dict] = {}
         self._totals = self._changes = self._orbit = self._approaches = None
         self._names = self._orbit_totals = self._run_times = self._messages = None
+        self._critical: dict[int, datetime] | None = None
         self.moved: dict[str, set[int]] = {}    # "resolved" etc. -> event ids
         self.before: dict[int, tuple[str, str]] = {}    # levels() at the refresh before
 
@@ -201,6 +202,13 @@ class Facts:
             n = sum(a["status"] == "active" and not a["expected"] for a in self.approaches())
             self._totals["open approaches"] = (n, n)
         return self._totals
+
+    def critical_times(self) -> dict[int, datetime]:
+        """Closest approach of every event that was critical at the end."""
+        if self._critical is None:
+            ids = [i for i, (level, _) in self.levels(self.end).items() if level == "critical"]
+            self._critical = {i: _dt(ev["tca"]) for i in ids if (ev := self.event(i))}
+        return self._critical
 
     def changes(self) -> dict[str, int]:
         """What moved between the last two finished refreshes (as /changes counts)."""
@@ -410,16 +418,17 @@ _LIMIT_KM = re.compile(r"(?:\b(?:than|under|below|within|over|above|up to|at (?:
                        r"|[<>≤≥]|\bsub-?)\s*\**$", re.I)
 
 
-def _times(text: str):
+def _times(text: str, limits: bool = False):
     """(match, (month, day[, year]) or None, second of the day) for every time
-    written; second -1 for one that can't exist, like 24:75."""
+    written; second -1 for one that can't exist, like 24:75. `limits`: also
+    those that only bound something, like "before 17:00 UTC"."""
     taken: list[tuple[int, int]] = []
     for form, pat in _TIME_PATTERNS:
         for m in pat.finditer(text):
             if any(a < m.end() and m.start() < b for a, b in taken):
                 continue
             taken.append((m.start(), m.end()))
-            if _LIMIT.search(text[max(0, m.start() - 12):m.start()]):
+            if not limits and _LIMIT.search(text[max(0, m.start() - 12):m.start()]):
                 continue
             h, mi, s = (int(x or 0) for x in m.groups()[-3:])
             day = None
@@ -582,12 +591,14 @@ _SAYS = {
         r"\b(?:act|steer|man(?:eu|oeu)ver|move|respond)\w*"
         r"|\bcan(?:not|'t) (?:steer|man(?:eu|oeu)ver|be moved)\b|\bno operator\b", re.I),
     "unseen": re.compile(
-        r"\b(?:none|neither|no satellite|not)\b[^.;\n]{0,40}?\bseen to (?:steer|man(?:eu|oeu)ver"
-        r"|change (?:its|their) (?:own )?orbits?)\b", re.I),
+        r"\b(?:none|neither|no satellite|not|never)\b[^.;\n]{0,40}?\bseen (?:to (?:steer|man(?:eu|oeu)ver"
+        r"|change (?:its|their) (?:own )?orbits?)|steering|man(?:eu|oeu)vering)\b", re.I),
     "someone": re.compile(
-        r"\b(?:someone|somebody|an operator|operators?) can act\b|\bactionable\b", re.I),
+        r"\b(?:someone|somebody|an operator|operators?) (?:can act|acts?|can move)\b"
+        r"|\boperator[- ]level\b|\bactionable\b", re.I),
     "steer": re.compile(
-        r"\bcan (?:steer|man(?:eu|oeu)ver|move|dodge)\b|\bsteerable\b|\bsteers\b", re.I),
+        r"\bcan (?:steer|man(?:eu|oeu)ver|move|dodge)\b|\bsteerable\b|\bsteers\b"
+        r"|\bseen (?:steering|to steer|man(?:eu|oeu)vering)\b", re.I),
     "works": re.compile(
         r"\b(?:active|operational|working|live|functioning)\s+(?:payload|satellite|spacecraft)s?\b"
         r"|\b(?:is|still|both)\s+(?:active|operational|working)\b", re.I),
@@ -609,23 +620,73 @@ def _describe(o: dict) -> str:
     return o["status"] or "no status on record"
 
 
+_TRUE_OF = {
+    "nobody": lambda objects: not any(o["works"] or o["steers"] for o in objects),
+    "unseen": lambda objects: not any(o["steers"] for o in objects),
+    "someone": lambda objects: any(o["works"] or o["steers"] for o in objects),
+    "steer": lambda objects: any(o["steers"] for o in objects),
+    "works": lambda objects: any(o["works"] for o in objects),
+    "dead": lambda objects: any(not o["works"] for o in objects),
+    "debris": lambda objects: all(o["object_type"] != "PAYLOAD" for o in objects),
+}
+
+# how a log names the country on record (satcat.OWNERS)
+_COUNTRIES = {
+    "United States": r"US|U\.S\.|USA|United States|American", "Russia": r"Russian?",
+    "China": r"China|Chinese", "Japan": r"Japan(?:ese)?", "India": r"Indian?",
+    "France": r"France|French", "Germany": r"Germany?", "Italy": r"Ital(?:y|ian)",
+    "United Kingdom": r"UK|U\.K\.|United Kingdom|British", "Iran": r"Iran(?:ian)?",
+    "Israel": r"Israeli?", "North Korea": r"North Korean?", "South Korea": r"South Korean?",
+    "Spain": r"Spain|Spanish", "Finland": r"Finland|Finnish", "Canada": r"Canad(?:a|ian)",
+    "Ukraine": r"Ukrain(?:e|ian)", "Taiwan": r"Taiwan(?:ese)?", "ESA": r"ESA|European",
+}
+_COUNTRY = re.compile("|".join(
+    rf"(?P<c{i}>\b(?:{p})(?![\w-]))" for i, p in enumerate(_COUNTRIES.values())))
+
+
+def _country_claims(seg: str, at: int, objects: list[dict]) -> list[Claim]:
+    """"COSMOS 2612 (Russia, operational)", "the Russian COSMOS 2612": the owner
+    and status written right beside a name, against the satellite register."""
+    out = []
+    for o in objects:
+        where = _find_name(o["name"], seg)
+        if not where:
+            continue
+        after = re.compile(r"\**\s*\(([^()\n]{2,60})\)").match(seg, where[1])
+        before = re.search(r"[\w. ]{2,40}$", seg[:where[0]])
+        spots = [(after.start(1), after.end(1))] if after else []
+        if before:
+            near = list(_COUNTRY.finditer(seg, before.start(), where[0]))
+            if near and re.fullmatch(r"(?:'s|\s|military|radar|imaging|commercial|government|satellite)*",
+                                     seg[near[-1].end():where[0]]):
+                spots.append((near[-1].start(), near[-1].end()))
+        for x, y in spots:
+            for m in _COUNTRY.finditer(seg, x, y):
+                said = list(_COUNTRIES)[int(m.lastgroup[1:])]
+                out.append(Claim("status", m[0], at + m.start(), at + m.end(),
+                                 o["owner_name"] == said,
+                                 f"{o['name']}: registered to {o['owner_name'] or 'nobody on record'}"))
+        for m in re.compile(r"\b(?:operational|active|working|(dead|inactive|derelict|defunct))\b", re.I
+                            ).finditer(seg, *(spots[0] if after else (0, 0))):
+            out.append(Claim("status", m[0], at + m.start(), at + m.end(),
+                             not o["works"] if m[1] else bool(o["works"]),
+                             f"{o['name']}: {_describe(o)}"))
+    return out
+
+
 def _status_claims(seg: str, at: int, objects: list[dict]) -> list[Claim]:
-    truth = {
-        "nobody": not any(o["works"] or o["steers"] for o in objects),
-        "unseen": not any(o["steers"] for o in objects),
-        "someone": any(o["works"] or o["steers"] for o in objects),
-        "steer": any(o["steers"] for o in objects),
-        "works": any(o["works"] for o in objects),
-        "dead": any(not o["works"] for o in objects),
-        "debris": all(o["object_type"] != "PAYLOAD" for o in objects),
-    }
-    fact = "; ".join(f"{o['name']}: {_describe(o)}" for o in objects)
-    out: list[Claim] = []
+    out = _country_claims(seg, at, objects)
     for key in ("unseen", *(k for k in _SAYS if k != "unseen")):    # "none seen to steer" first
         for m in _SAYS[key].finditer(seg):
-            if not any(c.start < at + m.end() and at + m.start() < c.end for c in out):
-                out.append(Claim("status", m.group(0), at + m.start(), at + m.end(),
-                                 truth[key], fact))
+            if any(c.start < at + m.end() and at + m.start() < c.end for c in out):
+                continue
+            # "X has been seen steering" is about X, not about the other one
+            lead = re.split(r"[.;:]\s", seg[:m.start()])[-1][-60:]
+            named = [(f[1], o) for o in objects if (f := _find_name(o["name"], lead))]
+            of = [max(named, key=lambda n: n[0])[1]] if key in ("steer", "works", "dead") and any(
+                len(lead) - end <= 25 for end, _ in named) else objects
+            out.append(Claim("status", m.group(0), at + m.start(), at + m.end(), _TRUE_OF[key](of),
+                             "; ".join(f"{o['name']}: {_describe(o)}" for o in of)))
     return out
 
 
@@ -650,12 +711,16 @@ _PAST = re.compile(r"\b(?:from|was|were|previously|formerly|earlier|prior|last|d
 _NEXT_IS_ARROW = re.compile(r"\s*(?:m|km|m/s)?\s*(?:→|->|to\b)")
 
 
-def _described_until(text: str, a: int, b: int) -> int:
-    """End of the sentences in text[a:b] that describe the event named at `a`."""
+def _described_until(text: str, a: int, b: int, names: list[str]) -> int:
+    """End of the sentences in text[a:b] that describe the event named at `a`:
+    they open with a word about it or with one of its two satellites."""
     cut = _OTHER_TOPIC.search(text, a, b)
     b = cut.start() if cut else b
     for m in re.finditer(r"[.;]\s+", text[a:b]):
-        if not _STILL_ABOUT_IT.match(text, a + m.end(), b):
+        says = text[a + m.end():b]
+        opens = not re.match(r"[^.;]*\b(?:events|conj\w*|passes)\b", says) and [
+            f for n in names if (f := _find_name(n, says)) and f[0] <= 4]
+        if not _STILL_ABOUT_IT.match(says) and not opens:
             return a + m.start()
     return b
 
@@ -694,7 +759,8 @@ def _event_spans(facts: Facts, text: str) -> list[tuple[int, int, list[int]]]:
             b = refs[k + 1][0]              # "... 2.1e-9. Critical #5418": a label for the next
             label = re.search(r"[.;|]\s+[^.;|]{0,30}$", text[id_end:b])
             b = id_end + label.start() if label else b
-        end = _described_until(text, id_end, b)
+        ev = facts.event(event_id)
+        end = _described_until(text, id_end, b, [o["name"] for o in ev["objects"]] if ev else [])
         joined = follows and re.search(r"(?:\band|,|&|/)\s*$", text[id_end:b]) and not re.search(
             rf"{NUM}\s*(?:m|km)\b|e-\d|:\d\d", text[id_end:b])
         out.append((a, end, [event_id, *shared]))
@@ -1034,6 +1100,9 @@ def _direction(seg: str, m, before: str) -> int:
     return 0
 
 
+_NUMBERED = re.compile(r"\b([A-Z]{3,})[A-Z]*[\s-]{1,2}[A-Z]{0,2}\d+\b")
+
+
 def _approach_claims(facts: Facts, at: int, line: str) -> list[Claim]:
     """Distances, angles and times in a line about one approach alert."""
     known = facts.approaches()
@@ -1049,6 +1118,17 @@ def _approach_claims(facts: Facts, at: int, line: str) -> list[Claim]:
                     and _find_name(a["target"]["name"], line)), None)
     if hit is None:
         return out
+    pair = [hit["mover"], hit["target"]]
+    both = f"approach A{hit['id']}: " + " and ".join(o["name"] for o in pair)
+    places = [_find_name(o["name"], line) for o in pair]
+    out += [Claim("name", line[x:y], at + x, at + y, True, both) for x, y in filter(None, places)]
+    if None in places:                  # is another satellite named in its place?
+        missing = [o["name"] for o, p in zip(pair, places) if p is None]
+        for m in _NUMBERED.finditer(line, ref.end() if ref else 0):
+            if not any(p and p[0] < m.end() and m.start() < p[1] for p in places) \
+                    and m[1] in facts.names()[0] and not any(_could_be(m[0], n) for n in missing):
+                out.append(Claim("name", m[0], at + m.start(), at + m.end(), False, both))
+                break
     blocks = [hit["before"], hit["after"], hit["latest"] or {}]
     km = [hit["closest_km"], hit["delta_sma_km"]] + [
         b.get(k) for b in blocks
@@ -1066,7 +1146,7 @@ def _approach_claims(facts: Facts, at: int, line: str) -> list[Claim]:
     for m, day, sod in _times(line):
         out.append(Claim("approach", m.group(0), at + m.start(), at + m.end(),
                          _time_matches(day, sod, when), f"orbit change {hit['maneuver_at']}"))
-    return out + _status_claims(line, at, [hit["mover"], hit["target"]])
+    return out + _status_claims(line, at, pair)
 
 
 def _named(families: dict, seg: str) -> list[tuple[int, int, list]]:
@@ -1150,7 +1230,9 @@ _WINDOW = re.compile(r"(?:72|48|seventy-two|forty-eight)[- ]?h(?:ours?|rs?)?\b"
 def _unchecked(text: str, claims: list[Claim], spoken: bool = False) -> list[list[int]]:
     """[[start, end], ...] of the numbers no check covers; in spoken text also
     the spelled-out ones from two up."""
-    found = list(_FIGURE.finditer(text)) + [
+    times = [m for m, _, _ in _times(text, limits=True)]
+    found = times + [m for m in _FIGURE.finditer(text) if not any(
+        t.start() < m.end() and m.start() < t.end() for t in times)] + [
         m for m in re.finditer(rf"\b{_NUMBER_WORDS}\b", text if spoken else "", re.I)
         if _words_to_int(m[0]) > 1]
     return sorted([m.start(), m.end()] for m in found
@@ -1266,6 +1348,19 @@ def check_summary(facts: Facts, text: str) -> list[Claim]:
         about = _approach_claims(facts, at, line)
         claims += about or _orbit_claims(facts, at, line)
     claims += _total_claims(facts, rest, spoken=False) + _weather_claims(facts, rest)
+    for m in re.finditer(r"\bTCAs?\b[^.;\n]{0,20}?(?=\d)", rest):
+        line_end = rest.find("\n", m.end())
+        span = rest[m.end():line_end if line_end >= 0 else len(rest)]
+        times = list(_times(span, limits=True))[:2]
+        if len(times) < 2 or not re.fullmatch(r"\s*(?:to|and|through|until|[–-])\s*",
+                                              span[times[0][0].end():times[1][0].start()]):
+            continue
+        critical = facts.critical_times()
+        for t, day, sod in times:
+            hit = next((i for i, x in critical.items() if _time_matches(day, sod, [x])), None)
+            if hit is not None:             # no match proves nothing: it may be about others
+                claims.append(Claim("tca", t[0], m.end() + t.start(), m.end() + t.end(), True,
+                                    f"closest approach of critical event #{hit}"))
     fits = {"unseen": lambda who: who != "steer", "nobody": lambda who: who == "nobody",
             "someone": lambda who: who != "nobody"}
     for key, fit in fits.items():
@@ -1292,7 +1387,8 @@ def _events_meant(text: str, m, by_line: dict[int, list[dict]]) -> list[dict]:
     if line in by_line:                     # "nobody can act on 33; the top one is #12"
         return [e for e in by_line[line] if e["level"] == "critical"]
     tail = text[m.end():].split("\n")[0]
-    step = 1 if re.fullmatch(r"[^.;]{0,30}:?\**\s*", tail) and line + 1 in by_line else -1
+    step = 1 if re.fullmatch(r"[^.;]{0,30}:?\**\s*|[^;]{0,60}:\**\s*", tail) \
+        and line + 1 in by_line else -1
     k, out, rows = line + step, [], text.split("\n")
     while k in by_line and not any(_SAYS[w].search(rows[k]) for w in ("nobody", "someone")):
         out += by_line[k]

@@ -1,5 +1,5 @@
 {
- "measured_at": "2026-12-17T21:22:50Z",
+ "measured_at": "2026-12-17T21:31:36Z",
  "audit": {
   "logs": 293,
   "from": "2026-08-17T19:35:58Z",
@@ -13,7 +13,7 @@
    "slip by the model": 11
   },
   "logs_with_a_wrong_statement": 58,
-  "numbers_not_checked": 2168
+  "numbers_not_checked": 2217
  },
  "planted_errors": {
   "planted": 6210,

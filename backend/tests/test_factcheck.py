@@ -199,6 +199,38 @@ def test_short_names_and_lists_are_not_called_wrong(conn):
     assert [c for c in factcheck.check_spoken(facts(conn), spoken, LOG) if not c.ok] == []
 
 
+@pytest.mark.parametrize("line, right", [
+    ("Approach A7: COSMOS 2612 (Russia, operational) next to ICEYE-X36 (US, operational).", True),
+    ("Approach A7: the Russian COSMOS 2612 is 92 km from ICEYE-X36.", True),
+    ("Approach A7: COSMOS 2612 has been seen steering.", True),
+    ("Approach A7: COSMOS 2612 (China, operational) next to ICEYE-X36.", False),
+    ("Approach A7: the Chinese COSMOS 2612 is 92 km from ICEYE-X36.", False),
+    ("Approach A7: COSMOS 2612 next to ICEYE-X36 (US, dead).", False),
+    ("Approach A7: COSMOS 2612 next to QIANFAN-205.", False),
+    ("Approach A7: ICEYE-X36 has been seen steering.", False),
+])
+def test_who_is_who_in_an_approach(conn, line, right):
+    claims = factcheck.check_summary(facts(conn), "- " + line)
+    assert all(c.ok for c in claims) is right and len(claims) >= 2
+
+
+def test_a_sentence_that_opens_with_its_satellite_is_about_the_event(conn):
+    text = "- #5419 SENTINEL-6A / COSMOS 970 DEB: 412 m. SENTINEL-6A has been seen steering."
+    claims = factcheck.check_summary(facts(conn), text)
+    assert ("seen steering", True) in [(c.text, c.ok) for c in claims]
+    claims = factcheck.check_summary(facts(conn), text.replace(
+        "SENTINEL-6A has been seen steering", "SENTINEL-6A is dead"))
+    assert ("dead", False) in [(c.text, c.ok) for c in claims]
+
+
+def test_a_range_of_times_is_checked_or_marked(conn):
+    text = "- The rest have TCAs from 10-25 03:03Z to 10-25 21:00Z."
+    claims = factcheck.check_summary(facts(conn), text)
+    assert [(c.text, c.ok) for c in claims] == [("10-25 03:03Z", True), ("10-25 21:00Z", True)]
+    result = factcheck.check(facts(conn), text.replace("21:00", "22:00"), "")
+    assert [text.replace("21:00", "22:00")[a:b] for a, b in result["loose"]] == ["10-25 22:00Z"]
+
+
 def test_a_maneuver_needs_a_recorded_orbit_change(conn):
     text = "- Possible maneuvers, not confirmed: QIANFAN-205 and STARLINK-31069."
     wrong = [c for c in factcheck.check_summary(facts(conn), text) if not c.ok]
