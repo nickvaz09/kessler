@@ -1328,7 +1328,8 @@ def test_get_approaches_lists_alerts_and_rejects_unknown_ones(seeded_db):
 def test_get_accuracy_reads_the_measured_reports(seeded_db, tmp_path, monkeypatch):
     out, is_error = _tool("get_accuracy")
     assert not is_error
-    assert set(out) == {"ai_logs", "approaches", "official_warnings", "steering"}
+    from backend.app.api import validation
+    assert set(out) == set(validation.NAMES)
     assert all(r["measured_at"] for r in out.values())
     assert "visits" not in out["approaches"]["station_visits"]
     monkeypatch.setattr(config, "VALIDATION_DIR", tmp_path / "none")
