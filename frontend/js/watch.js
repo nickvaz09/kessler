@@ -24,6 +24,8 @@
   /* --- the latest log ------------------------------------------------------ */
 
   let entries = [];
+  let total = 0;                        /* logs on the server */
+  let older = false;                    /* more than the first 50 are loaded */
   const open = new Set();           /* earlier logs unfolded by the reader */
   let pastShown = PAST_PAGE;
 
@@ -114,12 +116,25 @@
         (isOpen ? `<div class="past__body log">${KWatch.renderLog(e.summary_md, e.check)}` +
           (e.check && e.check.audited ? '<p class="past__note">Written before the check existed. Checked later against the data Kessler had at the time.</p>' : '') + '</div>' : '') +
         '</article>';
-    }).join('') + (past.length > pastShown
-      ? `<button class="load-more" type="button" id="past-more">Show more · ${FMT.num(pastShown)} of ${FMT.num(past.length)}</button>` : '');
+    }).join('') + (total - 1 > pastShown
+      ? `<button class="load-more" type="button" id="past-more">Show more · ${FMT.num(pastShown)} of ${FMT.num(total - 1)}</button>` : '');
+  }
+
+  async function morePast(btn) {
+    if (entries.length - 1 < pastShown + PAST_PAGE && entries.length < total) {
+      btn.disabled = true;
+      const data = await get(`/watchlog?limit=50&before=${entries[entries.length - 1].id}`).catch(() => null);
+      if (!data) { btn.disabled = false; btn.textContent = 'Couldn’t load more. Try again'; return; }
+      entries = entries.concat(data.entries);
+      older = entries.length > 50;
+    }
+    pastShown += PAST_PAGE;
+    renderPast();
   }
 
   $('past-list').addEventListener('click', (ev) => {
-    if (ev.target.closest('#past-more')) { pastShown += PAST_PAGE; renderPast(); return; }
+    const more = ev.target.closest('#past-more');
+    if (more) { morePast(more); return; }
     const row = ev.target.closest('.past__row');
     if (!row) return;
     const id = Number(row.parentElement.dataset.log);
@@ -164,8 +179,10 @@
   async function loadLogs() {
     const data = await get('/watchlog?limit=50');
     const next = Array.isArray(data.entries) ? data.entries : [];
-    const changed = next.length !== entries.length || (next[0] && next[0].id) !== (entries[0] && entries[0].id);
-    entries = next;
+    const changed = data.total !== total || (next[0] && next[0].id) !== (entries[0] && entries[0].id);
+    /* keep the older pages already opened */
+    entries = older && next.length ? next.concat(entries.filter((e) => e.id < next[next.length - 1].id)) : next;
+    total = data.total;
     renderLatest();
     if (changed) renderPast();
     runBtn.hidden = !data.can_write;
@@ -349,7 +366,6 @@
       const y = (v) => y1 - ((L(Math.min(m.hi, Math.max(m.lo, v))) - L(m.lo)) / (L(m.hi) - L(m.lo))) * (y1 - y0);
       const lim = c.rule[m.limit];
       KWatch.svg('text', { x: 0, y: y0 + 10, class: 'match__name' }, svg).textContent = m.name;
-      KWatch.svg('text', { x: M.l, y: y0 - 8, class: 'ax-text' }, svg).textContent = m.what;
       KWatch.svg('line', { x1: M.l, x2: W - M.r, y1, y2: y1, class: 'ax-grid' }, svg);
       for (const [id, top, h] of [['out', y0 - 2, y(lim) - y0 + 2], ['in', y(lim), y1 - y(lim) + 2]]) {
         const cp = KWatch.svg('clipPath', { id: `cp-${k}-${id}` }, defs);
@@ -376,6 +392,9 @@
       KWatch.svg('line', { x1: x(t), x2: x(t), y1: M.t, y2: H - M.b, class: `case__ev${e.tone === 'alert' ? ' case__ev--alert' : ''}` }, svg);
     }
     if (until != null) KWatch.svg('line', { x1: x(end), x2: x(end), y1: M.t, y2: H - M.b, class: 'dist__cross' }, svg);
+    MATCHES.forEach((m, k) => {          /* last, so no line crosses the words */
+      KWatch.svg('text', { x: M.l, y: M.t + k * rowH + 12, class: 'ax-text match__what' }, svg).textContent = m.what;
+    });
     for (const li of $('case').querySelectorAll('.ev')) {
       const t = momentOf(events[Number(li.dataset.ev)]);
       li.classList.toggle('is-later', t > end);

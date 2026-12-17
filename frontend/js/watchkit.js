@@ -47,7 +47,8 @@ const KWatch = (() => {
     const marks = [];
     if (check) {
       (check.claims || []).forEach((c, i) => marks.push(
-        { a: map(c.start), b: map(c.end), cls: c.ok ? 'ck--ok' : 'ck--bad', i }));
+        { a: map(c.start), b: map(c.end), i,
+          cls: (c.ok ? 'ck--ok' : 'ck--bad') + (c.kind === 'pc' && c.text.length < 16 ? ' ck--tight' : '') }));
       for (const [a, b] of check.loose || []) marks.push({ a: map(a), b: map(b), cls: 'ck--loose', i: -1 });
       marks.sort((x, y) => x.a - y.a);
     }

@@ -487,6 +487,22 @@ def test_get_watchlog_newest_first_shape_and_limits(http_client):
     assert len(http_client.get("/watchlog?limit=0").json()["entries"]) == 1
 
 
+def test_get_watchlog_pages_back_to_the_first(http_client):
+    conn = db.get_conn()
+    try:
+        for i in range(5):
+            _insert_entry(conn, f"2026-08-17T06:00:{i:02d}Z", summary=f"- entry {i}")
+        conn.commit()
+    finally:
+        conn.close()
+    first = http_client.get("/watchlog?limit=2").json()
+    assert first["total"] == 5
+    second = http_client.get(f"/watchlog?limit=2&before={first['entries'][-1]['id']}").json()
+    last = http_client.get(f"/watchlog?limit=2&before={second['entries'][-1]['id']}").json()
+    assert [e["summary_md"] for b in (first, second, last) for e in b["entries"]] == [
+        f"- entry {i}" for i in (4, 3, 2, 1, 0)]
+
+
 def test_get_watchlog_default_limit_is_10(http_client):
     conn = db.get_conn()
     try:

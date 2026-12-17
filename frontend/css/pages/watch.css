@@ -107,6 +107,7 @@
 .ev .ev__who { font-size: 12px; color: var(--k-text-3); }
 .ev.is-later { opacity: 0.22; }
 .match__name { fill: var(--k-text); font: 600 12.5px var(--k-sans); }
+.match__what { paint-order: stroke; stroke: var(--k-surface); stroke-width: 5px; stroke-linejoin: round; }
 .match__line { fill: none; stroke: var(--k-text-4); stroke-width: 1.8; stroke-linejoin: round; }
 .match__line--in { stroke: var(--k-data-1); stroke-width: 2.2; }
 .match__limit { stroke: var(--k-text-3); stroke-width: 1.25; stroke-dasharray: 5 4; }

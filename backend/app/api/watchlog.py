@@ -1,7 +1,8 @@
 """Watch Mode endpoints.
 
-GET  /watchlog      - newest-first AI change-of-watch entries, plus `can_write`
-                      (false when the server has no key to write a new one).
+GET  /watchlog      - newest-first AI change-of-watch entries, plus `total` and
+                      `can_write` (false when the server has no key to write a
+                      new one). `before=<id>` continues from an older entry.
 POST /watchlog/run  - run one watch pass NOW (the START SHIFT demo path).
                       COSTS REAL API TOKENS; 503 with detail when no key.
 """
@@ -43,14 +44,17 @@ def _entry_out(row_or_entry) -> dict:
 
 
 @router.get("/watchlog")
-def get_watchlog(limit: int = Query(10), conn=Depends(db.get_db)):
+def get_watchlog(limit: int = Query(10), before: int | None = Query(None),
+                 conn=Depends(db.get_db)):
     limit = max(1, min(50, limit))  # contract: default 10, cap 50
     rows = conn.execute(
         "SELECT id, created_at, model, summary_md, spoken, meta_json FROM watchlog"
-        " ORDER BY created_at DESC, id DESC LIMIT ?",
-        (limit,),
+        + (" WHERE id < ?" if before is not None else "")
+        + " ORDER BY created_at DESC, id DESC LIMIT ?",
+        (limit,) if before is None else (before, limit),
     ).fetchall()
     return {"entries": [_entry_out(row) for row in rows],
+            "total": conn.execute("SELECT COUNT(*) FROM watchlog").fetchone()[0],
             "can_write": service.has_key()}
 
 
