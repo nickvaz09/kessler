@@ -15,6 +15,7 @@ DB_PATH = Path(os.environ.get("KESSLER_DB_PATH") or DATA_DIR / "kessler.db")
 MODEL_DIR = DATA_DIR / "models"
 KELVINS_DIR = DATA_DIR / "kelvins"
 FRONTEND_DIR = ROOT / "frontend"
+VALIDATION_DIR = ROOT / "reports" / "validation"    # scripts/validation writes it
 
 # --- CelesTrak ---------------------------------------------------------------
 CELESTRAK_GP_URL = "https://celestrak.org/NORAD/elements/gp.php"

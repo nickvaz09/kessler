@@ -24,6 +24,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
 COPY frontend ./frontend
+# Accuracy measurements shown on the Watch page (GET /validation).
+COPY reports/validation ./reports/validation
 # Trained risk-model artifact (small); the sqlite DB and training data are
 # excluded by .dockerignore. Seeds fresh /app/data volumes.
 COPY data/models ./data/models

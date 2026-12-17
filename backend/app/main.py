@@ -31,7 +31,8 @@ from fastapi.staticfiles import StaticFiles
 from backend.app import config, db, snapshot
 from backend.app.api import (anomalies, approaches, assistant, changes,
                              conjunctions, fleet, ingest, model, objects,
-                             reentry, risk, status, user_objects, watchlog)
+                             reentry, risk, status, user_objects, validation,
+                             watchlog)
 
 # One auto-refresh at a time, process-wide. Module-level so every scheduled
 # tick in this process contends on the same lock.
@@ -151,6 +152,7 @@ app.include_router(anomalies.router)
 app.include_router(model.router)
 app.include_router(watchlog.router)
 app.include_router(approaches.router)
+app.include_router(validation.router)
 app.include_router(__import__("backend.app.api.scenarios", fromlist=["router"]).router)
 app.include_router(__import__("backend.app.api.spaceweather", fromlist=["router"]).router)
 

@@ -1,0 +1,68 @@
+"""The accuracy reports the Watch page shows, and the scripts' own helpers."""
+import json
+import random
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app import config
+from backend.app.api import validation
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "validation"))
+
+
+def test_every_report_is_served(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    from backend.app.main import app
+    with TestClient(app) as client:
+        body = client.get("/validation").json()
+    assert set(body["reports"]) == set(validation.NAMES)
+    logs = body["reports"]["ai_logs"]
+    assert logs["audit"]["wrong"] == sum(logs["audit"]["causes"].values())
+    planted = logs["planted_errors"]
+    assert planted["planted"] == planted["caught"] + planted["marked"] + planted["missed"]
+    for part in ("planted", "caught", "marked", "missed"):
+        assert planted[part] == sum(k[part] for k in planted["by_kind"].values())
+    found = body["reports"]["official_warnings"]
+    assert found["warnings"] == found["compared"] + found["no_fresh_orbit_data"]
+    visits = body["reports"]["approaches"]["station_visits"]
+    assert visits["ships"] == len(visits["visits"]) >= visits["seen_before_arrival"]
+
+
+def test_a_missing_or_broken_report_is_left_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "VALIDATION_DIR", tmp_path)
+    (tmp_path / "steering.json").write_text('{"measured_at": "2026-12-17T21:13:01Z"}')
+    (tmp_path / "ai_logs.json").write_text("{not json")
+    (tmp_path / "approaches.json").write_text("[1]")
+    assert validation.reports() == {"steering": {"measured_at": "2026-12-17T21:13:01Z"}}
+
+
+def test_the_reports_hold_totals_only():
+    """Official warnings may not be republished: no event, object or time of one."""
+    report = json.loads((config.VALIDATION_DIR / "official_warnings.json").read_text())
+    assert not any(isinstance(v, list) for v in report.values())
+
+
+@pytest.mark.parametrize("kind, old, new, material", [
+    ("miss", "139 m", "138 m", False),
+    ("miss", "139 m", "239 m", True),
+    ("tca", "11:33 UTC", "11:34 UTC", False),
+    ("tca", "11:33 UTC", "12:33 UTC", True),
+    ("pc", "3.66e-4", "3.65e-4", False),
+    ("pc", "3.66e-4", "3.66e-5", True),
+    ("total", "19", "20", True),
+])
+def test_a_planted_error_has_to_mislead(kind, old, new, material):
+    import ai_logs
+    assert ai_logs.is_material(kind, old, new) is material
+
+
+def test_a_changed_digit_is_always_a_change():
+    import ai_logs
+    rng = random.Random(1)
+    for text in ("139 m", "#5418", "two", "3.66e-4"):
+        assert ai_logs.change_digit(text, rng) not in (None, text)
