@@ -48,7 +48,7 @@ CelesTrak · Space-Track (orbits, register, messages)   ESA Kelvins data (traini
 ```
 
 About 17,700 lines of application code, 5,000 lines of research code, 35 JavaScript
-modules, and 774 tests that run offline on temporary databases. `docs/CONTRACTS.md`
+modules, and 778 tests that run offline on temporary databases. `docs/CONTRACTS.md`
 holds the exact shape of every interface, written before the code that implements it.
 
 ## Real data and example data
@@ -263,7 +263,7 @@ as good news.
 
 ## Engineering practice
 
-- **Tests.** 774, all offline: stored orbit files, temporary databases, no network.
+- **Tests.** 778, all offline: stored orbit files, temporary databases, no network.
   The AI is tested with a scripted stand-in. CI also runs the SQL against a real
   Postgres server and syntax-checks every JavaScript file.
 - **Being a good guest.** Space-Track allows one full download an hour. The time of
