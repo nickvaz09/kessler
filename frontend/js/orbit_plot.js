@@ -1,7 +1,10 @@
 /* Kessler orbital plot - orthographic oblique view of orbit geometry.
-   OrbitPlot.draw(canvas, { primary:{label, path}, secondary:{label, path}|null })
-   path: [[x,y,z], ...] km TEME (one full period sampled from the TLE epoch,
-   so path[0] is the position at epoch). Situational display, axis-free.
+   OrbitPlot.draw(canvas, { primary:{label, path, at}, secondary:{label, path, at}|null })
+   path: [[x,y,z], ...] km TEME, one full period sampled from the TLE epoch;
+   at: the moment to show, as a share of the period since that epoch (0..1),
+   from OrbitPlot.of(object, ms). One orbit: a labeled dot at that moment. Two:
+   a ring where they meet - of the two places the orbits cross, the one nearest
+   to both at that moment; no ring without a moment.
    depth-aware - the Earth is a solid disc, orbit arcs behind it are
    drawn faint and hidden where the planet covers them, so the orbit reads
    as a ring around a globe. Fixed oblique view (24° above the equator);
@@ -29,6 +32,25 @@ const OrbitPlot = (() => {
     return pts;
   }
 
+  const pointAt = (o) => o.path[Math.round((o.at || 0) * (o.path.length - 1))];
+
+  /* where two orbits meet: the closest pair of points on either side of the
+     position at the given moment */
+  function meeting(a, b) {
+    const p = pointAt(a);
+    const q = pointAt(b);
+    const near = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2] > 0;
+    let best = null;
+    for (const u of a.path) {
+      if (!near(u, p) && !near(u, q)) continue;
+      for (const v of b.path) {
+        const d = Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+        if (!best || d < best.d) best = { d, at: [0, 1, 2].map((i) => (u[i] + v[i]) / 2) };
+      }
+    }
+    return best && best.at;
+  }
+
   function render(canvas) {
     const st = canvas.__kOrbit;
     if (!st) return;
@@ -53,10 +75,10 @@ const OrbitPlot = (() => {
 
     const orbits = [];
     if (st.primary && Array.isArray(st.primary.path) && st.primary.path.length > 1) {
-      orbits.push({ label: st.primary.label, path: st.primary.path, color: cssVar('--k-data-1') });
+      orbits.push({ ...st.primary, color: cssVar('--k-data-1') });
     }
     if (st.secondary && Array.isArray(st.secondary.path) && st.secondary.path.length > 1) {
-      orbits.push({ label: st.secondary.label, path: st.secondary.path, color: cssVar('--k-data-2') });
+      orbits.push({ ...st.secondary, color: cssVar('--k-data-2') });
     }
 
     let maxR = RE_KM * 1.15;
@@ -154,40 +176,44 @@ const OrbitPlot = (() => {
       strokeRuns(o.path, o.color, 2, 1, (front) => front);
     }
 
-    /* 4. epoch position dots + direct labels near apogee */
+    /* 4. the satellite, or the place where the two meet, named beside it */
     const cSurface = cssVar('--k-surface');
-    const cLabel = cssVar('--k-text-2');
+    const write = (text, x, y, align) => {
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = cSurface;
+      ctx.fillStyle = cssVar('--k-text-2');
+      ctx.strokeText(text, x, y);
+      ctx.fillText(text, x, y);
+    };
     ctx.font = `550 12px ${sans}`;
-    for (const o of orbits) {
-      const s0 = proj(o.path[0]);
-      const dim = hidden(s0);
-      ctx.globalAlpha = dim ? 0.35 : 1;
+    const mark = (at, color, ring) => {
+      ctx.globalAlpha = hidden(at) ? 0.35 : 1;
       ctx.beginPath();
-      ctx.arc(s0[0], s0[1], 6.5, 0, Math.PI * 2);
+      ctx.arc(at[0], at[1], ring ? 7 : 6.5, 0, Math.PI * 2);
       ctx.fillStyle = cSurface;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(s0[0], s0[1], 4, 0, Math.PI * 2);
-      ctx.fillStyle = o.color;
-      ctx.fill();
+      ctx.arc(at[0], at[1], ring ? 6 : 4, 0, Math.PI * 2);
+      if (ring) { ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); }
       ctx.globalAlpha = 1;
-      if (o.label) {
-        let ap = o.path[0];
-        let apR = 0;
-        for (const p of o.path) {
-          const r = Math.hypot(p[0], p[1], p[2]);
-          if (r > apR) { apR = r; ap = p; }
-        }
-        const sa = proj(ap);
-        const text = String(o.label);
-        const tw = ctx.measureText(text).width;
-        const tx = Math.min(Math.max(sa[0] + 9, 6), W - tw - 6);
-        const ty = Math.min(Math.max(sa[1] - 9, 16), H - 30);
-        ctx.fillStyle = cLabel;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillText(text, tx, ty);
+    };
+    if (orbits.length === 2) {
+      const m = orbits.every((o) => o.at != null) && meeting(orbits[0], orbits[1]);
+      if (m) {
+        const at = proj(m);
+        write('They meet here', at[0], at[1] + (at[1] > cy ? 20 : -20), 'center');   /* off the lines */
+        mark(at, cssVar('--k-text'), true);
       }
+    } else if (orbits.length) {
+      const at = proj(pointAt(orbits[0]));
+      const label = String(orbits[0].label || '');
+      const tw = ctx.measureText(label).width;
+      const left = at[0] < cx ? at[0] - 12 - tw >= 6 : at[0] + 12 + tw > W - 6;
+      write(label, at[0] + (left ? -12 : 12), at[1], left ? 'right' : 'left');
+      mark(at, orbits[0].color);
     }
 
     /* 5. scale bar bottom-left: rule + distance */
@@ -265,6 +291,15 @@ const OrbitPlot = (() => {
   }
 
   return {
+    /* an object of the API as an orbit, at a moment (ms) or at none */
+    of(obj, ms) {
+      const turns = (ms - Date.parse(obj.epoch)) / (Number(obj.period_min) * 60000);
+      return {
+        label: obj.name,
+        path: Array.isArray(obj.orbit_path) ? obj.orbit_path : [],
+        at: Number.isFinite(turns) ? turns - Math.floor(turns) : null,
+      };
+    },
     draw(canvas, opts) {
       let st = canvas.__kOrbit;
       if (!st) {

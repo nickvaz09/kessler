@@ -10,8 +10,6 @@
 }
 
 .obj { max-width: 1440px; }
-.obj-row { margin-top: 16px; }
-.obj-row--first { margin-top: 0; }
 
 .load-more {
   display: block;
@@ -255,6 +253,7 @@
   display: block;
   margin-top: 2px;
   font-size: 12px;
+  font-weight: 450;
   color: var(--k-text-3);
 }
 .td-sub .code { font-size: 11.5px; color: var(--k-text-3); }
@@ -262,7 +261,25 @@
 .td-big { font-size: 14.5px; font-weight: 600; }
 .td-act { text-align: right; }
 .tbl tr.is-past td { opacity: 0.55; }
-@media (max-width: 1280px) { .col-speed { display: none; } }
+.tbl-group td { height: 34px; font-size: 12px; font-weight: 550; color: var(--k-text-3); background: var(--k-surface-2); }
+/* phone: each event is a small card, nothing to scroll sideways for */
+@media (max-width: 700px) {
+  .tbl--conj thead { display: none; }
+  .tbl--conj, .tbl--conj tbody { display: block; }
+  .tbl--conj tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 14px 18px; border-bottom: 1px solid var(--k-grid); }
+  .tbl--conj tbody tr:last-child { border-bottom: 0; }
+  .tbl--conj tr.row--critical, .tbl--conj tr.row--elevated { box-shadow: inset 3px 0 0 var(--row-brd); }
+  .tbl--conj tr.row--critical { --row-brd: var(--k-critical); }
+  .tbl--conj tr.row--elevated { --row-brd: var(--k-elevated); }
+  .tbl--conj td, .tbl--conj td:first-child, .tbl--conj td:last-child { display: block; height: auto; padding: 0; border: 0; white-space: normal; }
+  .tbl--conj td.num { text-align: left; }
+  .tbl--conj tr { position: relative; }
+  .tbl--conj tr:not(.tbl-group) td:nth-child(1) { position: absolute; top: 14px; right: 18px; }
+  .tbl--conj td:nth-child(2) { grid-column: 1 / -1; padding-right: 92px; }
+  .tbl--conj tr.tbl-group { display: block; padding: 8px 18px; background: var(--k-surface-2); }
+  .tbl--conj tr.tbl-group td { background: none; }
+  .tbl--conj .td-act .btn { margin-top: 2px; }
+}
 
 /* --- passes -------------------------------------------------------------------------- */
 
@@ -369,7 +386,6 @@
   .obj-missing { padding: 28px 18px 20px; margin-top: 4vh; }
   .obj-find { flex-direction: column; }
   .obj-find .input { flex: none; }
-  .tbl--conj th:nth-child(3), .tbl--conj td:nth-child(3) { display: none; }
 }
 
 /* panel heads wrap on phones so long meta lines stay readable */
@@ -386,14 +402,10 @@
 /* --- space weather: the current storm, through this orbit ----------------------- */
 .obj-sw__link { color: var(--k-accent); font-weight: 500; }
 .obj-sw__link:hover { text-decoration: none; filter: brightness(1.1); }
-.obj-sw { margin: 0 0 16px; }   /* between the stats and the first row */
-.obj-sw__bd {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 14px 28px;
-  align-items: start;
-}
-@media (max-width: 900px) { .obj-sw__bd { grid-template-columns: 1fr; } }
+.obj-sw__bd { display: grid; gap: 14px 28px; align-items: start; }
+.obj-sw--wide { margin: 0 0 16px; }   /* in a storm: between the numbers and the columns */
+.obj-sw--wide .obj-sw__bd { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+@media (max-width: 900px) { .obj-sw--wide .obj-sw__bd { grid-template-columns: 1fr; } }
 .obj-sw__lede { font-size: 14px; line-height: 1.5; color: var(--k-text-2); }
 .obj-sw__grid {
   display: grid;
@@ -409,6 +421,8 @@
 .obj-sw__s { font-size: 12px; color: var(--k-text-3); line-height: 1.35; }
 .obj-sw__cell.is-hot .obj-sw__v { color: var(--k-storm); }
 .obj-sw .obj-caption { margin-top: 10px; }
+.obj-sw .obj-caption:empty { display: none; }
+.obj-sw:not(.obj-sw--wide) .obj-sw__grid { grid-template-columns: 1fr 1fr 1.3fr; gap: 10px; padding: 12px; }
 @media (max-width: 560px) { .obj-sw__grid { grid-template-columns: 1fr; } }
 
 /* --- approach banner + satellites in nearly the same orbit ------------------------ */

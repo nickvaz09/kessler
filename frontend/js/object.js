@@ -74,11 +74,11 @@
     const idText = noradParam ? FMT.esc(noradParam) : '';
     if (kind === 'missing-param') {
       $('err-title').textContent = 'Which object would you like to see?';
-      $('err-text').textContent = 'Search the catalog by name or NORAD id.';
+      $('err-text').textContent = 'Search the catalog by name or NORAD ID.';
     } else if (kind === 'not-found') {
-      $('err-title').textContent = 'We couldn’t find that object';
+      $('err-title').textContent = 'No object with that number';
       $('err-text').innerHTML =
-        `There’s no object with NORAD id <span class="code">${idText}</span> in the catalog. ` +
+        `There’s no object with NORAD ID <span class="code">${idText}</span> in the catalog. ` +
         'It may have re-entered, or the number may be mistyped.';
     } else {
       $('err-title').textContent = 'Kessler can’t reach the server right now';
@@ -143,11 +143,11 @@
           <span class="chip chip--type">${FMT.esc(typeLabel(obj.object_type))}</span>
           ${obj.status && obj.object_type === 'PAYLOAD'
             ? `<span class="chip ${obj.works ? 'chip--ok' : 'chip--plain'}">${FMT.esc(obj.status.charAt(0).toUpperCase() + obj.status.slice(1))}</span>` : ''}
-          ${obj.steers ? `<span class="who who--yes" title="Kessler has seen it change its own orbit${obj.steered_at ? `, last on ${FMT.esc(FMT.when(obj.steered_at))}` : ''}">Can steer</span>` : ''}
+          ${obj.steers ? `<span class="who who--steer" title="Kessler has seen it change its own orbit${obj.steered_at ? `, last on ${FMT.esc(FMT.when(obj.steered_at))}` : ''}">Can steer</span>` : ''}
           ${obj.owner_name ? `<span class="obj-id" title="Owner in the public satellite register"><span class="obj-id__k">Owner</span> ${FMT.esc(obj.owner_name)}</span>` : ''}
           <span class="obj-id" title="NORAD catalog number"><span class="obj-id__k">NORAD</span> <span class="code">${FMT.esc(obj.norad_id)}</span></span>
           <span class="obj-id" title="International designator (COSPAR)"><span class="obj-id__k">Intl</span> <span class="code">${FMT.esc(obj.intl_designator || '—')}</span></span>
-          <span class="obj-age${stale ? ' is-stale' : ''}" title="Element epoch ${FMT.esc(FMT.utc(obj.epoch))}">Elements ${FMT.esc(FMT.ageHours(obj.epoch))} old</span>
+          <span class="obj-age${stale ? ' is-stale' : ''}" title="Element epoch ${FMT.esc(FMT.utc(obj.epoch))}">Orbit data ${FMT.esc(FMT.ageHours(obj.epoch))} old</span>
         </div>
       </div>
       <div class="obj-hero__actions k-rise" style="--d: 40ms">
@@ -181,11 +181,14 @@
 
   function unit(v, u) { return `${v}<span class="stat__unit${u === '°' ? ' stat__unit--deg' : ''}">${u}</span>`; }
 
+  const isAhead = (c) => c.status !== 'past' && Date.parse(c.tca) > Date.now();
+
   function renderStats(obj) {
-    const conjs = (obj.conjunctions || []).filter((c) => c.status !== 'past');
+    const conjs = (obj.conjunctions || []).filter(isAhead);
     const hasAlt = obj.perigee_km != null && obj.apogee_km != null;
+    const round = hasAlt && Math.abs(obj.apogee_km - obj.perigee_km) < 15;
     const altVal = hasAlt
-      ? (Math.abs(obj.apogee_km - obj.perigee_km) < 15
+      ? (round
         ? unit(FMT.num(Math.round((obj.apogee_km + obj.perigee_km) / 2)), 'km')
         : unit(`${FMT.num(Math.round(obj.perigee_km))}–${FMT.num(Math.round(obj.apogee_km))}`, 'km'))
       : '—';
@@ -203,21 +206,17 @@
       if (l === 'critical') worst = 'critical';
       else if (l === 'elevated' && worst !== 'critical') worst = 'elevated';
     }
-    const next = conjs
-      .filter((c) => Date.parse(c.tca) > Date.now())
-      .sort((a, b) => Date.parse(a.tca) - Date.parse(b.tca))[0];
-    const total = Number(obj.conjunction_count);
-    const count = Number.isFinite(total) && total >= conjs.length ? total : conjs.length;
+    const next = conjs.slice().sort((a, b) => Date.parse(a.tca) - Date.parse(b.tca))[0];
     const conjSub = next
       ? `Next <span data-rel="${FMT.esc(next.tca)}">${FMT.esc(FMT.rel(next.tca))}</span>`
-      : 'None in the screening window';
+      : 'In the next 72 hours';
     const conjCls = worst === 'critical' ? 'is-critical' : worst === 'elevated' ? 'is-elevated' : '';
     stat.n = 0;
     $('obj-stats').innerHTML =
-      stat('Altitude', altVal, hasAlt ? 'Perigee to apogee' : 'Unavailable') +
+      stat('Altitude', altVal, round ? 'Nearly circular orbit' : hasAlt ? 'Lowest to highest point' : 'Unavailable') +
       stat('Orbital period', period, revs) +
       stat('Inclination', inc, incSub) +
-      stat('Close approaches', FMT.num(count), conjSub, conjCls);
+      stat('Close approaches', FMT.num(conjs.length), conjSub, conjCls);
   }
 
   /* --- space weather: the current storm, through this object's own orbit data
@@ -240,11 +239,15 @@
     }
     const r = sw.density_ratio;
     const storm = r >= 1.25;
-    $('sw-obj-lede').textContent =
-      `This orbit dips to ${FMT.num(Math.round(sw.perigee_km))} km, where the air is ` +
-      (storm ? `${r.toFixed(1)}× denser than on a quiet day right now` : 'about as dense as on a quiet day') +
-      `. It is losing about ${FMT.num(Math.round(sw.decay_now_m_day))} m of altitude a day` +
-      (storm ? ` (${FMT.num(Math.round(sw.decay_quiet_m_day))} m on a quiet day).` : '.');
+    if (storm) {   /* a storm is news: show it above everything else */
+      box.classList.add('obj-sw--wide');
+      $('obj-cols').before(box);
+    }
+    $('sw-obj-lede').textContent = storm
+      ? `This orbit dips to ${FMT.num(Math.round(sw.perigee_km))} km, where the air is ${r.toFixed(1)}× denser ` +
+        `than on a quiet day right now. It is losing about ${FMT.num(Math.round(sw.decay_now_m_day))} m of altitude ` +
+        `a day (${FMT.num(Math.round(sw.decay_quiet_m_day))} m on a quiet day).`
+      : 'The air up here is about as dense as on a quiet day.';
     const cell = (label, value, sub, hot) =>
       `<div class="obj-sw__cell${hot ? ' is-hot' : ''}"><div class="obj-sw__k">${label}</div>` +
       `<div class="obj-sw__v">${value}</div><div class="obj-sw__s">${sub}</div></div>`;
@@ -252,12 +255,13 @@
       cell('Air density', `×${r.toFixed(1)}`, 'vs a quiet day', storm) +
       cell('Altitude loss', `${FMT.num(Math.round(sw.decay_now_m_day))} m/day`,
         `quiet day: ${FMT.num(Math.round(sw.decay_quiet_m_day))} m`, storm) +
-      cell('Storm drift', km(sw.drift_24h_m), `by tomorrow · ${km(sw.drift_72h_m)} in 3 days`,
+      cell(storm ? 'Storm drift' : 'Forecast drift', km(sw.drift_24h_m), `by tomorrow · ${km(sw.drift_72h_m)} in 3 days`,
         sw.drift_24h_m >= 1000);
-    $('sw-obj-note').textContent =
-      'How far the storm’s extra drag can move this object from its predicted position, from its own '
-      + 'orbit data and NOAA’s storm forecast through NASA/NRL MSIS 2.1. Kessler widens this object’s '
-      + 'close-approach uncertainty by the same amount; the risk levels themselves are unchanged.';
+    $('sw-obj-note').textContent = storm
+      ? 'Storm drift is how far the extra drag can move this object from its predicted position, from its own '
+        + 'orbit data and NOAA’s storm forecast (NASA/NRL MSIS 2.1 air model). Kessler widens this object’s '
+        + 'close-approach uncertainty by the same amount. The risk levels stay the same.'
+      : '';
   }
 
   /* --- orbital elements ------------------------------------------------------ */
@@ -294,10 +298,10 @@
     $('tle-meta').textContent = `${tles.length} set${tles.length === 1 ? '' : 's'}`;
     const list = $('tle-body');
     if (!tles.length) {
-      list.innerHTML = '<li class="faint tle-none">No element sets stored for this object yet.</li>';
+      list.innerHTML = '<li class="faint tle-none">No orbit data stored for this object yet.</li>';
       return;
     }
-    list.innerHTML = tles.map((t, i) => `
+    const rowHtml = (t, i) => `
       <li class="tle-item">
         <button class="tle-row" type="button" data-i="${i}" aria-expanded="false" aria-controls="tle-raw-${i}">
           <span class="tle-row__when">${FMT.esc(FMT.when(t.epoch, { day: false }))}</span>
@@ -305,7 +309,20 @@
           <svg class="tle-row__chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.5 7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <pre class="tle-raw code" id="tle-raw-${i}" hidden>${FMT.esc(t.line1)}\n${FMT.esc(t.line2)}</pre>
-      </li>`).join('');
+      </li>`;
+    const FIRST = 5;
+    list.innerHTML = tles.slice(0, FIRST).map(rowHtml).join('');
+    const more = $('tle-more');
+    if (tles.length > FIRST + 1) {
+      more.textContent = `Show all ${tles.length}`;
+      more.hidden = false;
+      more.addEventListener('click', () => {
+        list.insertAdjacentHTML('beforeend', tles.slice(FIRST).map((t, i) => rowHtml(t, i + FIRST)).join(''));
+        more.hidden = true;
+      });
+    } else {
+      list.innerHTML = tles.map(rowHtml).join('');
+    }
     list.addEventListener('click', (e) => {
       const btn = e.target.closest('.tle-row');
       if (!btn) return;
@@ -320,14 +337,14 @@
 
   async function renderOrbit(obj) {
     const canvas = $('orbit-canvas');
-    const primary = { label: obj.name, path: obj.orbit_path || [] };
-    OrbitPlot.draw(canvas, { primary, secondary: null });
+    OrbitPlot.draw(canvas, { primary: OrbitPlot.of(obj, Date.now()), secondary: null });
     if (!conjParam) return;
     try {
       const conj = await API.conjunction(conjParam);
+      if (![conj.primary.norad_id, conj.secondary.norad_id].includes(obj.norad_id)) return;
       const partner = partnerOf(conj, obj.norad_id);
       const pobj = await API.object(partner.norad_id);
-      const secondary = { label: pobj.name, path: pobj.orbit_path || [] };
+      const tca = Date.parse(conj.tca);
       $('orbit-meta').textContent = `With ${pobj.name} · closest ${FMT.when(conj.tca)}`;
       const lg = $('orbit-legend');
       lg.innerHTML = `
@@ -335,7 +352,7 @@
         <span class="key key--2">${FMT.esc(pobj.name)}</span>
         <span class="faint">Drag to rotate</span>`;
       lg.hidden = false;
-      OrbitPlot.draw(canvas, { primary, secondary });
+      OrbitPlot.draw(canvas, { primary: OrbitPlot.of(obj, tca), secondary: OrbitPlot.of(pobj, tca) });
     } catch (_) {
       /* conjunction or partner unavailable - primary orbit already drawn */
     }
@@ -522,7 +539,7 @@
     box.className = 'pass-sky';
     box.innerHTML = (hasTrack
       ? '<div class="sky-box"><canvas class="sky-canvas" role="img" aria-label="Path across your sky"></canvas></div>'
-      : '<div class="sky-note faint">A sky map needs a newer server build — the times below are still accurate.</div>') +
+      : '<div class="sky-note faint">No sky map for this pass. The times below are still right.</div>') +
       `<div class="sky-readout">${FMT.esc(skyReadout(p))}</div>`;
     li.appendChild(box);
     btn.setAttribute('aria-expanded', 'true');
@@ -626,7 +643,7 @@
         label.textContent = ' Use my location';
         note(err && err.code === 1
           ? 'Location access was blocked. You can enter coordinates instead.'
-          : 'We couldn’t get your location. Enter coordinates instead.');
+          : 'Your location isn’t available. Enter coordinates instead.');
       }, { timeout: 10000, maximumAge: 600000 });
     }
 
@@ -651,14 +668,11 @@
   /* --- probability chart ---------------------------------------------------- */
 
   async function renderRiskChart(obj) {
-    const conjs = obj.conjunctions || [];
-    if (!conjs.length) {
-      $('risk-box').hidden = true;
-      $('risk-empty').hidden = false;
-      return;
-    }
-    /* the two most severe (API order: active first, risk desc) */
-    const chosen = conjs.slice(0, 2);
+    /* the linked event, or the two most serious ones still ahead. A single
+       message is no history, so those are left out */
+    const conjs = (obj.conjunctions || []).filter((c) => Number(c.cdm_count) > 1);
+    const linked = conjs.filter((c) => String(c.id) === String(conjParam));
+    const chosen = linked.length ? linked : conjs.filter(isAhead).slice(0, 2);
     const details = await Promise.all(chosen.map((c) => API.conjunction(c.id).catch(() => null)));
     const series = [];
     details.forEach((d, i) => {
@@ -675,13 +689,11 @@
       });
     });
     if (!series.length) {
-      $('risk-box').hidden = true;
-      $('risk-empty').hidden = false;
+      $('risk-panel').hidden = true;
       return;
     }
-    $('risk-meta').textContent = conjs.length > 2
-      ? `Top 2 of ${FMT.num(conjs.length)} by risk · log scale`
-      : 'Log scale';
+    $('risk-meta').textContent = linked.length ? 'The selected event · log scale'
+      : `${chosen.length > 1 ? 'The two most serious' : 'The most serious'} ahead · log scale`;
     drawLineChart($('risk-canvas'), $('risk-tip'), {
       series,
       yScale: 'log',
@@ -740,37 +752,44 @@
     if (!sw || !sw.flag) return '';
     const title = `Storm: the extra drag could shift these objects about ${FMT.dist(sw.drift_m)} by closest ` +
       `approach (uncertainty ${FMT.dist(sw.sigma_m)} → ${FMT.dist(sw.sigma_storm_m)})` +
-      (sw.flag === 'may_escalate' ? ` — enough to reach elevated (Pc up to ${FMT.pc(sw.pc_storm)}).` : '. Recheck after the next orbit update.');
+      (sw.flag === 'may_escalate' ? `, enough to reach elevated (chance up to ${FMT.pcOdds(sw.pc_storm)}).` : '. Recheck after the next orbit update.');
     return `<span class="storm-tag" title="${FMT.esc(title)}">Storm</span>`;
   }
 
   function renderConjTable(obj) {
-    const conjs = obj.conjunctions || [];
+    /* ahead first, then passed. The API sorts each by risk; events at low risk
+       have no order worth showing, so those go by time, nearest first */
+    const low = (c) => safeLevel(c.risk_level) === 'nominal';
+    const away = (c) => Math.abs(Date.parse(c.tca) - Date.now());
+    const conjs = (obj.conjunctions || []).slice().sort((a, b) =>
+      isAhead(b) - isAhead(a) || low(a) - low(b) || (low(a) ? away(a) - away(b) : 0));
     const total = Number(obj.conjunction_count);
-    $('conj-meta').textContent =
-      (Number.isFinite(total) && total > conjs.length)
-        ? `Showing ${FMT.num(conjs.length)} of ${FMT.num(total)}`
-        : conjs.length ? `${conjs.length} event${conjs.length === 1 ? '' : 's'}` : '';
+    const ahead = conjs.filter(isAhead).length;
+    const passed = (Number.isFinite(total) ? total : conjs.length) - ahead;
+    $('conj-meta').textContent = conjs.length
+      ? [`${FMT.num(ahead)} ahead`, passed ? `${FMT.num(passed)} passed` : ''].filter(Boolean).join(' · ') : '';
     if (!conjs.length) {
       $('conj-wrap').hidden = true;
       $('conj-empty').hidden = false;
       return;
     }
-    const rowHtml = (c) => {
+    const rowHtml = (c, i) => {
       const partner = partnerOf(c, obj.norad_id);
       const pcEff = c.predicted_final_risk ?? c.pc_latest;
       const rl = safeLevel(c.risk_level);
       const href = `object.html?id=${encodeURIComponent(partner.norad_id)}&conj=${encodeURIComponent(c.id)}`;
-      const past = c.status === 'past';
-      return `
+      const past = !isAhead(c);
+      const head = past && i === ahead
+        ? '<tr class="tbl-group"><td colspan="6">Already passed</td></tr>' : '';
+      return `${head}
         <tr class="row--${rl}${past ? ' is-past' : ''}" data-conj-id="${FMT.esc(c.id)}">
           <td><span class="chip chip--${rl}">${LEVEL_LABELS[rl]}</span>${stormTag(c)}</td>
           <td class="td-with"><a href="${href}">${FMT.esc(partner.name)}</a>
             <span class="td-sub">${KWatch.statusLine(partner)} · <span class="code">${FMT.esc(partner.norad_id)}</span></span></td>
           <td class="td-when">${FMT.esc(FMT.when(c.tca))}
             <span class="td-sub" data-rel="${FMT.esc(c.tca)}">${FMT.esc(FMT.rel(c.tca))}</span></td>
-          <td class="num td-big">${FMT.esc(FMT.dist(c.miss_distance_m))}</td>
-          <td class="num col-speed">${FMT.esc(FMT.vel(c.relative_velocity_ms))}</td>
+          <td class="num td-big">${FMT.esc(FMT.dist(c.miss_distance_m))}
+            <span class="td-sub">at ${FMT.esc(FMT.vel(c.relative_velocity_ms))}</span></td>
           <td class="num" title="Model ${FMT.esc(c.model_version || '—')}">${FMT.esc(FMT.pcOdds(pcEff))}
             <span class="td-sub">${FMT.esc(FMT.pc(pcEff))}</span></td>
           <td class="td-act"><button class="btn btn--xs js-sim" type="button" data-conj="${FMT.esc(c.id)}"
@@ -783,11 +802,11 @@
     const more = $('conj-more');
     function showMore() {
       const next = conjs.slice(shown, shown + (shown ? 25 : PAGE));
-      $('conj-body').insertAdjacentHTML('beforeend', next.map(rowHtml).join(''));
+      $('conj-body').insertAdjacentHTML('beforeend', next.map((c, i) => rowHtml(c, shown + i)).join(''));
       shown += next.length;
       const left = conjs.length - shown;
       more.hidden = left <= 0;
-      more.textContent = `Show ${FMT.num(Math.min(left, 25))} more · ${FMT.num(left)} not shown`;
+      more.textContent = `Show ${FMT.num(Math.min(left, 25))} more`;
     }
     more.addEventListener('click', showMore);
     showMore();
@@ -816,6 +835,16 @@
       }
       window.location.href = `/?sim=${encodeURIComponent(id)}`;
     });
+  }
+
+  /* the last panel closes whichever column ends first (on phones there is one) */
+  function evenColumns() {
+    const cols = $('obj-cols');
+    const [main, side] = cols.children;
+    const last = $('tle-panel');
+    if (getComputedStyle(cols).gridTemplateColumns.split(' ').length < 2) return;
+    const end = (col) => col.lastElementChild.getBoundingClientRect().bottom;
+    if (end(main) < end(side) - last.offsetHeight / 2) main.append(last);
   }
 
   /* relative times tick locally */
@@ -864,10 +893,10 @@
     renderSpaceWeather(obj);
     renderTles(obj);
     renderConjTable(obj);
-    renderNeighbors(obj);
     renderOrbit(obj);
-    renderRiskChart(obj);
     initGroundTrack(obj);
     initPasses(obj);
+    await Promise.allSettled([renderNeighbors(obj), renderRiskChart(obj)]);
+    evenColumns();
   })();
 })();

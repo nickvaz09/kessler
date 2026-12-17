@@ -1611,10 +1611,8 @@
 
     /* modal is visible and laid out - both modules read CSS size * DPR now */
     OrbitPlot.draw(modal.body.querySelector('.kai-orbit-canvas'), {
-      primary: { label: obj.name, path: Array.isArray(obj.orbit_path) ? obj.orbit_path : [] },
-      secondary: partner
-        ? { label: partner.name, path: Array.isArray(partner.orbit_path) ? partner.orbit_path : [] }
-        : null,
+      primary: partner ? OrbitPlot.of(obj) : OrbitPlot.of(obj, Date.now()),
+      secondary: partner ? OrbitPlot.of(partner) : null,
     });
     if (hasTrack) {
       drawGroundTrack(modal.body.querySelector('.kai-track-canvas'), track, {

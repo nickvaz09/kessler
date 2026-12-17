@@ -39,11 +39,11 @@
   <!-- unknown object / load failure: a friendly card, never a red bar -->
   <section class="obj-missing panel" id="err" hidden aria-live="polite">
     <div class="obj-missing__icon" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="24" cy="24" r="9"/><ellipse cx="24" cy="24" rx="20" ry="7.5" transform="rotate(-24 24 24)" stroke-opacity=".5"/><circle cx="41" cy="16.5" r="2.2" fill="currentColor" stroke="none"/></svg></div>
-    <h1 class="obj-missing__title" id="err-title">We couldn’t find that object</h1>
-    <p class="obj-missing__text" id="err-text">Check the NORAD id, or search the catalog by name.</p>
+    <h1 class="obj-missing__title" id="err-title">No object with that number</h1>
+    <p class="obj-missing__text" id="err-text">Check the NORAD ID, or search the catalog by name.</p>
     <form class="obj-find" id="find-form" role="search">
       <label class="sr-only" for="find-q">Search the catalog</label>
-      <input class="input" id="find-q" type="search" placeholder="Name or NORAD id, e.g. ISS or 25544" autocomplete="off" spellcheck="false">
+      <input class="input" id="find-q" type="search" placeholder="Name or NORAD ID, e.g. ISS or 25544" autocomplete="off" spellcheck="false">
       <button class="btn btn--primary" type="submit">Search</button>
     </form>
     <div class="obj-find__results" id="find-results" aria-live="polite"></div>
@@ -69,104 +69,11 @@
     <a class="obj-approach" id="obj-approach" hidden></a>
 
     <div class="stats obj-stats" id="obj-stats"></div>
-    <!-- what the current storm does to this orbit (api/objects.py
-         space_weather) - a full-width row; hidden without live NOAA data -->
-    <section class="panel k-rise obj-sw" style="--d: 40ms" id="sw-obj" aria-labelledby="sw-obj-title" hidden>
-      <div class="panel__hd">
-        <h2 class="panel__title" id="sw-obj-title">Space weather</h2>
-        <a class="panel__meta obj-sw__link" href="/?view=spaceweather">See it from the Sun</a>
-      </div>
-      <div class="panel__bd obj-sw__bd">
-        <div class="obj-sw__text">
-          <p class="obj-sw__lede" id="sw-obj-lede"></p>
-          <p class="obj-caption" id="sw-obj-note"></p>
-        </div>
-        <div class="obj-sw__grid" id="sw-obj-grid"></div>
-      </div>
-    </section>
-
-    <div class="cols cols--main-side obj-row obj-row--first">
+    <!-- two columns that fill on their own: what could hit it and where it is,
+         then the facts about its orbit -->
+    <div class="cols cols--main-side" id="obj-cols">
       <div class="stack">
-        <section class="panel obj-track k-rise" style="--d: 60ms" aria-labelledby="track-title">
-      <div class="panel__hd">
-        <h2 class="panel__title" id="track-title">Ground track</h2>
-        <span class="panel__meta" id="track-meta"></span>
-      </div>
-      <div class="panel__bd">
-        <div class="obj-note" id="track-err" hidden>The ground track isn’t available right now. We’ll keep trying every minute.</div>
-        <div class="chart-box" id="track-box"><canvas id="track-canvas" role="img" aria-label="Map of the ground track over one orbit"></canvas></div>
-        <div class="empty" id="track-empty" hidden>We couldn’t propagate a ground track from this object’s elements.</div>
-        <p class="obj-caption">One orbit from now. The line fades as it looks further ahead; the shaded area is night.</p>
-      </div>
-    </section>
-      </div>
-      <div class="stack">
-        <section class="panel k-rise" style="--d: 120ms" aria-labelledby="el-title">
-          <div class="panel__hd">
-            <h2 class="panel__title" id="el-title">Orbital elements</h2>
-            <span class="panel__meta" id="el-meta"></span>
-          </div>
-          <div class="panel__bd">
-            <dl class="obj-kv" id="elements"></dl>
-          </div>
-        </section>
-        <!-- payloads in almost the same orbit (/objects/{id}/neighbors) -->
-        <section class="panel k-rise" style="--d: 140ms" id="near-panel" aria-labelledby="near-title" hidden>
-          <div class="panel__hd">
-            <h2 class="panel__title" id="near-title">In nearly the same orbit</h2>
-            <span class="panel__meta" id="near-meta"></span>
-          </div>
-          <div class="panel__bd">
-            <ul class="near" id="near-list"></ul>
-            <p class="obj-caption" id="near-note"></p>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <div class="cols cols--main-side obj-row">
-      <div class="stack">
-        <section class="panel k-rise" style="--d: 100ms" aria-labelledby="orbit-title">
-          <div class="panel__hd">
-            <h2 class="panel__title" id="orbit-title">Orbit</h2>
-            <span class="panel__meta" id="orbit-meta">Drag to rotate</span>
-          </div>
-          <div class="panel__bd">
-            <div class="chart-box"><canvas id="orbit-canvas" aria-label="Orbit around Earth, drag or use the arrow keys to rotate"></canvas></div>
-            <div class="chart-legend" id="orbit-legend" hidden></div>
-          </div>
-        </section>
-      </div>
-      <div class="stack">
-        <section class="panel k-rise" style="--d: 140ms" aria-labelledby="alt-title">
-          <div class="panel__hd">
-            <h2 class="panel__title" id="alt-title">Altitude over one orbit</h2>
-            <span class="panel__meta" id="alt-meta"></span>
-          </div>
-          <div class="panel__bd">
-            <div class="chart-box" id="alt-box">
-              <canvas id="alt-canvas" role="img" aria-label="Altitude over one orbit"></canvas>
-              <div class="chart-tip" id="alt-tip"></div>
-            </div>
-            <div class="empty" id="alt-empty" hidden>No altitude data yet.</div>
-          </div>
-        </section>
-        <section class="panel k-rise" style="--d: 160ms" aria-labelledby="tle-title">
-          <div class="panel__hd">
-            <h2 class="panel__title" id="tle-title">Element history</h2>
-            <span class="panel__meta" id="tle-meta"></span>
-          </div>
-          <div class="panel__bd">
-            <p class="obj-caption obj-caption--top">Each two-line element set (TLE) we’ve ingested. Select one to see the raw lines.</p>
-            <ul class="tle-list" id="tle-body"></ul>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <div class="cols cols--main-side obj-row">
-      <div class="stack">
-        <section class="panel panel--flush k-rise" style="--d: 180ms" aria-labelledby="conj-title">
+        <section class="panel panel--flush k-rise" style="--d: 60ms" aria-labelledby="conj-title">
           <div class="panel__hd">
             <h2 class="panel__title" id="conj-title">Close approaches</h2>
             <span class="panel__meta" id="conj-meta"></span>
@@ -179,7 +86,6 @@
                   <th>With</th>
                   <th>Closest approach</th>
                   <th class="num">Miss distance</th>
-                  <th class="num col-speed">Speed</th>
                   <th class="num" title="Probability of collision (Pc)">Collision chance</th>
                   <th><span class="sr-only">Actions</span></th>
                 </tr>
@@ -188,10 +94,9 @@
             </table>
           </div>
           <button class="load-more" type="button" id="conj-more" hidden></button>
-          <div class="empty" id="conj-empty" hidden><strong>All quiet</strong>No close approaches found for this object in the screening window.</div>
+          <div class="empty" id="conj-empty" hidden><strong>All quiet</strong>No close approach on record for this object.</div>
         </section>
-
-        <section class="panel k-rise" style="--d: 220ms" aria-labelledby="risk-title">
+        <section class="panel k-rise" style="--d: 80ms" id="risk-panel" aria-labelledby="risk-title">
           <div class="panel__hd">
             <h2 class="panel__title" id="risk-title">Collision probability over time</h2>
             <span class="panel__meta" id="risk-meta"></span>
@@ -202,13 +107,81 @@
               <div class="chart-tip" id="risk-tip"></div>
             </div>
             <div class="chart-legend" id="risk-legend" hidden></div>
-            <div class="empty" id="risk-empty" hidden>No probability history yet — it builds as conjunction messages arrive.</div>
+          </div>
+        </section>
+        <section class="panel obj-track k-rise" style="--d: 100ms" aria-labelledby="track-title">
+          <div class="panel__hd">
+            <h2 class="panel__title" id="track-title">Ground track</h2>
+            <span class="panel__meta" id="track-meta"></span>
+          </div>
+          <div class="panel__bd">
+            <div class="obj-note" id="track-err" hidden>The ground track isn’t available right now. Kessler tries again every minute.</div>
+            <div class="chart-box" id="track-box"><canvas id="track-canvas" role="img" aria-label="Map of the ground track over one orbit"></canvas></div>
+            <div class="empty" id="track-empty" hidden>No ground track could be worked out from this object’s orbit data.</div>
+            <p class="obj-caption">One orbit from now. The line fades as it looks further ahead; the shaded area is night.</p>
+          </div>
+        </section>
+        <section class="panel k-rise" style="--d: 120ms" aria-labelledby="orbit-title">
+          <div class="panel__hd">
+            <h2 class="panel__title" id="orbit-title">Orbit</h2>
+            <span class="panel__meta" id="orbit-meta">Drag to rotate</span>
+          </div>
+          <div class="panel__bd">
+            <div class="chart-box"><canvas id="orbit-canvas" aria-label="Orbit around Earth, drag or use the arrow keys to rotate"></canvas></div>
+            <div class="chart-legend" id="orbit-legend" hidden></div>
           </div>
         </section>
       </div>
-
       <div class="stack">
-        <section class="panel k-rise" style="--d: 200ms" id="passes-panel" aria-labelledby="passes-title">
+        <!-- payloads in almost the same orbit (/objects/{id}/neighbors) -->
+        <section class="panel k-rise" style="--d: 80ms" id="near-panel" aria-labelledby="near-title" hidden>
+          <div class="panel__hd">
+            <h2 class="panel__title" id="near-title">In nearly the same orbit</h2>
+            <span class="panel__meta" id="near-meta"></span>
+          </div>
+          <div class="panel__bd">
+            <ul class="near" id="near-list"></ul>
+            <p class="obj-caption" id="near-note"></p>
+          </div>
+        </section>
+        <section class="panel k-rise" style="--d: 100ms" aria-labelledby="el-title">
+          <div class="panel__hd">
+            <h2 class="panel__title" id="el-title">Orbital elements</h2>
+            <span class="panel__meta" id="el-meta"></span>
+          </div>
+          <div class="panel__bd">
+            <dl class="obj-kv" id="elements"></dl>
+          </div>
+        </section>
+        <!-- what the Sun does to this orbit (api/objects.py space_weather); hidden
+             without live NOAA data, moved above the columns during a storm -->
+        <section class="panel k-rise obj-sw" style="--d: 110ms" id="sw-obj" aria-labelledby="sw-obj-title" hidden>
+          <div class="panel__hd">
+            <h2 class="panel__title" id="sw-obj-title">Space weather</h2>
+            <a class="panel__meta obj-sw__link" href="/?view=spaceweather">See it from the Sun</a>
+          </div>
+          <div class="panel__bd obj-sw__bd">
+            <div class="obj-sw__text">
+              <p class="obj-sw__lede" id="sw-obj-lede"></p>
+              <p class="obj-caption" id="sw-obj-note"></p>
+            </div>
+            <div class="obj-sw__grid" id="sw-obj-grid"></div>
+          </div>
+        </section>
+        <section class="panel k-rise" style="--d: 120ms" aria-labelledby="alt-title">
+          <div class="panel__hd">
+            <h2 class="panel__title" id="alt-title">Altitude over one orbit</h2>
+            <span class="panel__meta" id="alt-meta"></span>
+          </div>
+          <div class="panel__bd">
+            <div class="chart-box" id="alt-box">
+              <canvas id="alt-canvas" role="img" aria-label="Altitude over one orbit"></canvas>
+              <div class="chart-tip" id="alt-tip"></div>
+            </div>
+            <div class="empty" id="alt-empty" hidden>No altitude data yet.</div>
+          </div>
+        </section>
+        <section class="panel k-rise" style="--d: 140ms" id="passes-panel" aria-labelledby="passes-title">
           <div class="panel__hd">
             <h2 class="panel__title" id="passes-title">Passes overhead</h2>
             <span class="panel__meta" id="passes-meta"></span>
@@ -253,6 +226,17 @@
             </div>
             <div class="empty" id="passes-empty" hidden></div>
           </div>
+        </section>
+        <section class="panel k-rise" style="--d: 160ms" id="tle-panel" aria-labelledby="tle-title">
+          <div class="panel__hd">
+            <h2 class="panel__title" id="tle-title">Orbit data history</h2>
+            <span class="panel__meta" id="tle-meta"></span>
+          </div>
+          <div class="panel__bd">
+            <p class="obj-caption obj-caption--top">Every orbit (two-line element set, TLE) on record. Select one to see the raw lines.</p>
+            <ul class="tle-list" id="tle-body"></ul>
+          </div>
+          <button class="load-more" type="button" id="tle-more" hidden></button>
         </section>
       </div>
     </div>
