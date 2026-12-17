@@ -420,8 +420,11 @@ WATCH_SYSTEM_ADDENDUM = (
     "database, so write them in a form it can find: an event as #id then its "
     "two objects (#5417 COSMOS 970 DEB / CZ-4C R/B), an approach as approach "
     "A7, times as MM-DD HH:MMZ, probabilities as 2.9e-3, distances in m or "
-    "km. Copy figures from the tool results; do not round, estimate or "
-    "recount them."
+    "km, and counts like these: 18 critical events someone can act on, 33 "
+    "critical events nobody can act on, 10,213 new events, 21 new critical, 4 "
+    "level changes, 388 resolved, 7,522 orbit changes on 6,331 satellites. "
+    "Copy figures from the tool results; do not round, estimate or recount "
+    "them, and leave out any number the tools did not give you."
 )
 WATCH_USER_MESSAGE = "Write the change-of-watch log entry for this shift."
 
@@ -476,12 +479,30 @@ def _parse_watch_entry(text: str) -> tuple[str, str]:
 
 # A wrong statement goes back to the model with the database's value, this many
 # times at most; what is still wrong after that is saved and marked as wrong.
+# Numbers the checker can't look up go back once, with the first round.
 FACTCHECK_ROUNDS = 2
 FACTCHECK_MESSAGE = (
-    "A program checked your entry against the database. These statements are "
-    "wrong:\n{problems}\nCorrect each one with the database's value, or drop "
-    "it. Change nothing else. Reply with ONLY the JSON object."
+    "A program checked your entry against the database.\n{problems}\nChange "
+    "nothing else. Reply with ONLY the JSON object."
 )
+FACTCHECK_WRONG = (
+    "These statements are wrong. Correct each one with the database's value, "
+    "or drop it:\n")
+FACTCHECK_LOOSE = (
+    "It could not look up these numbers. Rewrite each in one of the forms you "
+    "were given, or drop the number:\n")
+
+
+def _feedback(result: dict, entry: tuple[str, str], loose: bool) -> str:
+    """What the model has to fix, as the user message of a correction round."""
+    parts = []
+    wrong = factcheck.problems(result)
+    if wrong:
+        parts.append(FACTCHECK_WRONG + "\n".join(f"- {p}" for p in wrong))
+    odd = factcheck.loose_numbers(result, *entry) if loose else []
+    if odd:
+        parts.append(FACTCHECK_LOOSE + "\n".join(f"- {p}" for p in odd))
+    return FACTCHECK_MESSAGE.format(problems="\n".join(parts))
 
 
 def _write_entry(client, base_request: dict, loop_messages: list,
@@ -535,10 +556,11 @@ def _checked_entry(conn, client, base_request, loop_messages, runtime,
 
         result = first = run(entry)
         rounds = 0
-        while result["wrong"] and rounds < FACTCHECK_ROUNDS:
+        while ((result["wrong"] or (result["unchecked"] and not rounds))
+               and rounds < FACTCHECK_ROUNDS):
+            loop_messages.append({"role": "user", "content": _feedback(
+                result, entry, loose=not rounds)})
             rounds += 1
-            loop_messages.append({"role": "user", "content": FACTCHECK_MESSAGE.format(
-                problems="\n".join(f"- {p}" for p in factcheck.problems(result)))})
             try:
                 text, used = _write_entry(client, base_request, loop_messages, runtime)
                 calls += used
@@ -547,7 +569,7 @@ def _checked_entry(conn, client, base_request, loop_messages, runtime,
                 print(f"[watch] correction failed: {exc}", file=sys.stderr)
                 break                       # keep the entry as it was, marked
             again = run(fixed)
-            if again["wrong"] <= result["wrong"]:
+            if (again["wrong"], again["unchecked"]) <= (result["wrong"], result["unchecked"]):
                 entry, result = fixed, again
         still = {(c["text"], c["fact"]) for key in ("claims", "spoken_claims")
                  for c in result[key] if not c["ok"]}

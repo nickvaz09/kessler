@@ -156,11 +156,12 @@ def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
 # --- who steers -----------------------------------------------------------------
 # A satellite "steers" when it changed its own height at least twice within
 # 30 days by more than drag explains. Once seen, it counts for good (a gap in
-# the data isn't a loss of thrusters); the catalog says when it stops working. Tilt changes don't count (they are the
-# noisy ones), and neither do orbits where dead objects trip the rule too:
-# below 350 km, where drag takes over, and elongated or high orbits, where the
-# Moon and Sun pull. scripts/validation/steering.py measures the rule on dead
-# objects, which can't steer.
+# the data isn't a loss of thrusters); the catalog says when it stops working.
+# Tilt changes don't count (they are the noisy ones), and neither do orbits
+# where dead objects trip the rule too: below 350 km, where drag takes over,
+# and elongated or high orbits, where the Moon and Sun pull.
+# scripts/validation/steering.py measures the rule on dead objects, which
+# can't steer.
 
 STEER_WINDOW_DAYS = 30
 STEER_MIN_CHANGES = 2          # one flag can be a bad element set; two rarely are

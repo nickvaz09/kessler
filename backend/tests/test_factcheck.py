@@ -87,7 +87,7 @@ def conn(tmp_path, monkeypatch):
 LOG = """\
 **CHANGE OF WATCH: run 619, model vigil-0.4**
 - Approach A7: COSMOS 2612 moved in beside ICEYE-X36 on 10-23 19:00Z, now 92 km apart, planes 0.05° apart.
-- 9 tracked objects. 4 active: **3 critical**, 1 elevated.
+- 33,832 tracked objects. 4 active: **3 critical**, 1 elevated.
 - **Someone can act:**
   - #5419 SENTINEL-6A / COSMOS 970 DEB: 412 m, 14,210 m/s, Pc 1.3e-4, TCA 10-25 21:00Z, 1 CDM. SENTINEL-6A can steer.
 - **Nobody can act:**
@@ -101,7 +101,7 @@ SPOKEN = ("Change of watch. Three critical and one elevated. Sentinel 6A passes 
 
 
 def facts(c):
-    return factcheck.Facts(c, iso(-0.3), iso(0), WEATHER)
+    return factcheck.Facts(c, iso(-0.3), iso(0), WEATHER, tracked=33832)
 
 
 def test_a_correct_log_passes(conn):
@@ -132,6 +132,8 @@ def test_a_correct_log_passes(conn):
     ("1 level change,", "14 level changes,", "total"),
     ("**3 critical**", "**5 critical**", "total"),
     ("4 active:", "40 active:", "total"),
+    ("33,832 tracked", "38,332 tracked", "total"),
+    ("model vigil-0.4**\n", "model vigil-0.4, ingest 2026-10-24 09:15Z**\n", "run"),
     ("1 new critical", "60 new critical", "total"),
     ("0 resolved", "12 resolved", "total"),
     ("run 619", "run 616", "run"),
@@ -171,6 +173,45 @@ def test_wrong_names_are_caught(conn):
 ])
 def test_ordinary_phrasing_is_not_called_wrong(conn, text):
     assert [c for c in factcheck.check_summary(facts(conn), text) if not c.ok] == []
+
+
+@pytest.mark.parametrize("text, wrong", [
+    ("Operator can act (1 events): SENTINEL-6A.", []),
+    ("Operator can act (4 events): SENTINEL-6A.", ["4"]),
+    ("1 critical event has a working satellite whose operator can act.", []),
+    ("2 critical events involve only dead objects or debris.", []),
+    ("5 critical events involve only dead objects or debris.", ["5"]),
+    ("Critical with debris and dead satellites only: 2 events.", []),
+    ("1 critical event has a satellite that can steer.", []),
+    ("3 orbit changes on 1 satellites in 48 h.", ["3"]),
+    ("1 new events, 1 of them critical and 0 elevated.", []),
+    ("1 new events, 7 of them critical and 9 elevated.", ["7", "9"]),
+    ("All 1 changes were upgrades.", []),
+    ("Run 618 -> 619, finished 14:36Z.", []),
+    ("Run 617 -> 619, finished 11:36Z.", ["Run 617 -> 619", "11:36Z"]),
+    ("ORBCOMM 3 and QIANFAN-205 look routine.", []),
+])
+def test_counts_in_other_words(conn, text, wrong):
+    result = factcheck.check(facts(conn), text, "")
+    assert [c["text"] for c in result["claims"] if not c["ok"]] == wrong
+
+
+def test_orbit_change_of_a_satellite_with_a_long_number(conn):
+    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
+                 " delta_sma_km, delta_inc_deg, found_at) VALUES"
+                 " (9, ?, ?, 'sma_raise', 16.807, 0.0, ?)", (iso(-9), iso(-6), iso(0)))
+    for km, ok in (("16.807", True), ("18.607", False)):
+        [c] = [c for c in factcheck.check_summary(
+            facts(conn), f"Largest: STARLINK-31069 raised its orbit by {km} km.")
+            if c.kind == "orbit"]
+        assert c.ok is ok
+
+
+def test_a_number_no_check_covers_is_marked(conn):
+    text = "- 72 h window. Drag is up 40% and 17 fragments look odd. COSMOS 2612 is quiet."
+    result = factcheck.check(facts(conn), text, "")
+    assert [text[a:b] for a, b in result["loose"]] == ["40%", "17"]
+    assert result["unchecked"] == 2 and result["wrong"] == 0
 
 
 @pytest.mark.parametrize("words, value", [
@@ -242,6 +283,19 @@ def test_wrong_statements_go_back_to_the_model(live):
     check = saved_check(live)
     assert check["wrong"] == 0 and check["rounds"] == 1
     assert [c["text"] for c in check["corrected"]] == ["193 m", "Active payload"]
+
+
+def test_numbers_it_cannot_look_up_go_back_once(live):
+    odd = entry("- 3 critical. Drag is up 40% today.")
+    client = FakeClient(odd, entry("- 3 critical. Drag is up today."))
+    out = service.watch_pass(live, client=client)
+    asked = client.calls[1]["messages"][-1]["content"]
+    assert 'could not look up' in asked and '"40%" in "3 critical. Drag is up 40% today."' in asked
+    assert "40%" not in out["summary_md"] and saved_check(live)["unchecked"] == 0
+    client = FakeClient(odd, odd)                       # a second time, it is marked instead
+    service.watch_pass(live, client=client)
+    assert len(client.calls) == 2
+    assert saved_check(live)["unchecked"] == 1 and saved_check(live)["wrong"] == 0
 
 
 def test_what_stays_wrong_is_marked(live):

@@ -7,11 +7,14 @@ Kessler's own tables, and says which ones hold:
 
     event      "#5417" exists, and the names beside it are its two objects
     miss, speed, pc, tca, level, cdms      against that event's latest messages
-    total      critical, elevated, active, tracked, new, resolved, level changes
-    status     "active payload", "derelict", "nobody can steer" against the
+    name       a numbered satellite named anywhere ("MMS 1-4") is in the catalog
+    total      critical, elevated, active, tracked, new, resolved, level changes,
+               orbit changes, and how many critical events someone can act on
+    status     "active payload", "derelict", "nobody can act" against the
                satellite catalog and each satellite's own orbit changes
     orbit      "raised by 12 km" against the recorded orbit changes
     approach   distances and times against the approach alert
+    run        refresh numbers and times, and the model version
     weather    Kp against the NOAA feed (live entries only)
 
 service.watch_pass() sends the wrong ones back to the model with the database's
@@ -19,7 +22,7 @@ value, up to two rounds, and stores the result beside the entry. Anything still
 wrong is marked as wrong on every page that shows the log.
 
 What this can't do: judge advice, tone or emphasis, or notice what the log left
-out. Figures it doesn't recognise are counted as unchecked, not as correct.
+out. A number no check covers is counted and shown as unchecked, never as correct.
 scripts/validation/ai_logs.py measures how many planted errors it catches.
 """
 import re
@@ -72,6 +75,16 @@ SELECT c.id AS id,
  WHERE c.first_seen_at <= ? AND c.time_of_closest_approach >= ?
 """
 
+_GONE_SQL = """
+SELECT c.id AS id,
+       (SELECT r.predicted_final_risk FROM risk_predictions r
+         WHERE r.conjunction_id = c.id AND r.prediction_time <= ?
+         ORDER BY r.prediction_time DESC, r.id DESC LIMIT 1) AS pc
+  FROM conjunctions c
+ WHERE c.first_seen_at <= ? AND c.time_of_closest_approach >= ?
+   AND c.time_of_closest_approach < ?
+"""
+
 _RANK = {"nominal": 0, "elevated": 1, "critical": 2}
 
 
@@ -93,6 +106,7 @@ class Facts:
         self._events: dict[int, dict | None] = {}
         self._levels: dict[str, dict] = {}
         self._totals = self._changes = self._orbit = self._approaches = None
+        self._names = self._orbit_totals = None
 
     # events ..........................................................................
     def event(self, event_id: int) -> dict | None:
@@ -176,7 +190,8 @@ class Facts:
                     "active": len(lv), "critical": len(crit),
                     "elevated": sum(1 for level, _ in lv if level == "elevated"),
                     "nobody": crit.count("nobody"),
-                    "decision": len(crit) - crit.count("nobody")})
+                    "decision": len(crit) - crit.count("nobody"),
+                    "steerable": crit.count("steer")})
             n = self.tracked or self.conn.execute(
                 "SELECT COUNT(*) FROM satellites").fetchone()[0]
             self._totals = {k: tuple(sorted((sides[0][k], sides[1][k]))) for k in sides[0]}
@@ -186,6 +201,7 @@ class Facts:
     def changes(self) -> dict[str, int]:
         """What moved between the last two finished refreshes (as /changes counts)."""
         if self._changes is None:
+            from backend.app.api import conjunctions as api
             runs = self.conn.execute(
                 "SELECT id, started_at, finished_at FROM refresh_runs WHERE finished_at <= ?"
                 " ORDER BY id DESC LIMIT 2", (self.end,)).fetchall()
@@ -199,15 +215,15 @@ class Facts:
                     "SELECT id FROM conjunctions WHERE first_seen_at > ?"
                     " AND first_seen_at <= ?", (since, now))]
                 self.refreshed = (runs[0]["started_at"], now)
+                last = {r["id"]: r["pc"] for r in self.conn.execute(
+                    _GONE_SQL, (now, since, since, now))}
                 self._changes = {
                     "run": runs[0]["id"], "previous run": runs[1]["id"], "new": len(new),
                     "new critical": sum(b.get(i, ("",))[0] == "critical" for i in new),
                     "new elevated": sum(b.get(i, ("",))[0] == "elevated" for i in new),
-                    "resolved": self.conn.execute(
-                        "SELECT COUNT(*) FROM conjunctions WHERE first_seen_at <= ?"
-                        " AND time_of_closest_approach >= ?"
-                        " AND time_of_closest_approach < ?",
-                        (since, since, now)).fetchone()[0],
+                    "resolved": len(last),
+                    "resolved critical": sum(
+                        api.risk_level_for(pc or 0.0) == "critical" for pc in last.values()),
                     "level changes": len(moved),
                     "up": sum(y > x for x, y in moved), "down": sum(y < x for x, y in moved),
                     "to critical": sum(y == 2 for _, y in moved),
@@ -232,6 +248,54 @@ class Facts:
                     self._orbit.setdefault(family, {}).setdefault(number, []).append(
                         (r["a"], r["i"]))
         return self._orbit
+
+    def orbit_totals(self) -> dict[str, list[tuple[int, int]]]:
+        """Orbit changes and the satellites that made them, as each tool counts
+        them: get_approaches over 7 days, get_anomalies over 48 hours."""
+        if self._orbit_totals is None:
+            from backend.app.models import anomaly
+            week = []
+            for at in (self.start, self.end):
+                since = (_dt(at) - timedelta(days=7)).strftime(ISO_FMT)
+                week.append(self.conn.execute(
+                    "SELECT COUNT(*) AS n, COUNT(DISTINCT satellite_id) AS s"
+                    " FROM maneuvers WHERE to_epoch >= ?", (since,)).fetchone())
+            cutoff = (_dt(self.end) - timedelta(hours=48)).strftime(ISO_FMT)
+            found = anomaly.find_maneuvers(self.conn, cutoff, self.end)
+            sats = len({m["satellite_id"] for m in found})
+            self._orbit_totals = {
+                "orbit changes": [tuple(sorted((week[0]["n"], week[1]["n"]))),
+                                  (len(found), len(found))],
+                "orbit satellites": [tuple(sorted((week[0]["s"], week[1]["s"]))),
+                                     (sats, sats)]}
+        return self._orbit_totals
+
+    def names(self) -> tuple[dict[str, set[str]], dict[str, str]]:
+        """({word: numbers that follow it in some catalog name}, {catalog number:
+        name}): how a written "COSMOS 767" is told from a figure."""
+        if self._names is None:
+            words: dict[str, set[str]] = {}
+            numbers = {}
+            for r in self.conn.execute("SELECT norad_id, name FROM satellites"):
+                numbers[str(r["norad_id"])] = r["name"]
+                for word, number in re.findall(r"([A-Z]+)[\s-]*(\d+)", r["name"].upper()):
+                    words.setdefault(word, set()).add(number)
+            self._names = words, numbers
+        return self._names
+
+    def new_messages(self) -> tuple[int, int]:
+        """Fewest and most messages any event new in the last refresh has."""
+        self.changes()
+        runs = self.conn.execute(
+            "SELECT finished_at FROM refresh_runs WHERE finished_at <= ?"
+            " ORDER BY id DESC LIMIT 2", (self.end,)).fetchall()
+        row = self.conn.execute(
+            "SELECT MIN(n) AS lo, MAX(n) AS hi FROM (SELECT COUNT(m.id) AS n"
+            " FROM conjunctions c JOIN cdm_messages m ON m.conjunction_id = c.id"
+            " WHERE c.first_seen_at > ? AND c.first_seen_at <= ? AND m.message_time <= ?"
+            " GROUP BY c.id) AS counts",
+            (runs[-1][0], runs[0][0], self.end)).fetchone() if runs else None
+        return (row["lo"] or 0, row["hi"] or 0) if row else (0, 0)
 
     def approaches(self) -> list[dict]:
         if self._approaches is None:
@@ -274,21 +338,30 @@ def _one_in(m) -> tuple[float, float]:
     return 1.0 / n, 0.5 * 10.0 ** zeros * scale / (n * n)
 
 
+# percentages count only right after a word for probability
+_PERCENT = re.compile(
+    rf"\b(?:probability|Pc|chance|odds|risk)\b[^.;\n\d]{{0,24}}(?P<n>{NUM})\s*(?:percent\b|%)", re.I)
 _PC_PATTERNS = (
     (_SCI, lambda m: (float(m[1]) * 10.0 ** -int(m[2]),
                       _half_unit(m[1]) * 10.0 ** -int(m[2]))),
     (re.compile(rf"\b1 in ({NUM})(?: (thousand|million))?\b", re.I), _one_in),
     (re.compile(rf"({NUM}) in (?:a|one) (thousand|million|hundred)\b", re.I),
      lambda m: (_num(m[1]) / _SCALE[m[2].lower()], _half_unit(m[1]) / _SCALE[m[2].lower()])),
+    (re.compile(rf"({NUM}) in (1,000,000|100,000|10,000|1,000|100)\b"),
+     lambda m: (_num(m[1]) / _num(m[2]), _half_unit(m[1]) / _num(m[2]))),
     (re.compile(rf"({NUM}) times (?:10|ten) to the (?:minus|negative) (\d+)\b", re.I),
      lambda m: (_num(m[1]) * 10.0 ** -int(m[2]), _half_unit(m[1]) * 10.0 ** -int(m[2]))),
 )
 
 
 def _probabilities(text: str):
+    """(start, end, value, tolerance) of every probability written."""
     for pat, read in _PC_PATTERNS:
         for m in pat.finditer(text):
-            yield m, *read(m)
+            if m[1] != "1" or not pat.pattern.startswith("(" + NUM):    # "1 in N" has its own rule
+                yield m.start(), m.end(), *read(m)
+    for m in _PERCENT.finditer(text):
+        yield m.start("n"), m.end(), _num(m["n"]) / 100.0, _half_unit(m["n"]) / 100.0
 
 
 _MON = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
@@ -331,14 +404,14 @@ def _times(text: str):
                 yield m, day, h * 3600 + mi * 60 + s
 
 
-def _time_matches(day, sod: int, targets: list[datetime]) -> bool:
+def _time_matches(day, sod: int, targets: list[datetime],
+                  tol: float = TCA_TOLERANCE_S) -> bool:
     for x in targets:
-        for near in (x - timedelta(seconds=TCA_TOLERANCE_S), x,
-                     x + timedelta(seconds=TCA_TOLERANCE_S)):
+        for near in (x - timedelta(seconds=tol), x, x + timedelta(seconds=tol)):
             if day is not None and day != (near.month, near.day):
                 continue
             off = abs(x.hour * 3600 + x.minute * 60 + x.second - sod)
-            if min(off, 86400 - off) <= TCA_TOLERANCE_S:
+            if min(off, 86400 - off) <= tol:
                 return True
     return False
 
@@ -425,6 +498,9 @@ _SAYS = {
         r"\b(?:nobody|no one|neither|none)\b[^.;\n]{0,40}?"
         r"\b(?:act|steer|man(?:eu|oeu)ver|move|respond)\w*"
         r"|\bcan(?:not|'t) (?:steer|man(?:eu|oeu)ver|be moved)\b|\bno operator\b", re.I),
+    "unseen": re.compile(
+        r"\b(?:none|neither|no satellite|not)\b[^.;\n]{0,40}?\bseen to (?:steer|man(?:eu|oeu)ver"
+        r"|change (?:its|their) (?:own )?orbits?)\b", re.I),
     "someone": re.compile(
         r"\b(?:someone|somebody|an operator|operators?) can act\b|\bactionable\b", re.I),
     "steer": re.compile(
@@ -453,6 +529,7 @@ def _describe(o: dict) -> str:
 def _status_claims(seg: str, at: int, objects: list[dict]) -> list[Claim]:
     truth = {
         "nobody": not any(o["works"] or o["steers"] for o in objects),
+        "unseen": not any(o["steers"] for o in objects),
         "someone": any(o["works"] or o["steers"] for o in objects),
         "steer": any(o["steers"] for o in objects),
         "works": any(o["works"] for o in objects),
@@ -461,8 +538,8 @@ def _status_claims(seg: str, at: int, objects: list[dict]) -> list[Claim]:
     }
     fact = "; ".join(f"{o['name']}: {_describe(o)}" for o in objects)
     out: list[Claim] = []
-    for key, pat in _SAYS.items():
-        for m in pat.finditer(seg):
+    for key in ("unseen", *(k for k in _SAYS if k != "unseen")):    # "none seen to steer" first
+        for m in _SAYS[key].finditer(seg):
             if not any(c.start < at + m.end() and at + m.start() < c.end for c in out):
                 out.append(Claim("status", m.group(0), at + m.start(), at + m.end(),
                                  truth[key], fact))
@@ -561,11 +638,11 @@ def _event_claims(facts: Facts, text: str, a: int, b: int, ids: list[int]) -> li
             out.append(Claim("name", m.group(0), a + head.end() + m.start(),
                              a + head.end() + m.end(), False, pair))
 
-    def held(m, value, tol, now, ever) -> bool:
+    def held(x, y, value, tol, now, ever) -> bool:
         """Right now, or an earlier value in a phrase about change."""
         if _hits(value, tol, now):
             return True
-        was = _PAST.search(seg[:m.start()]) or _NEXT_IS_ARROW.match(seg, m.end())
+        was = _PAST.search(seg[:x]) or _NEXT_IS_ARROW.match(seg, y)
         return bool(was) and _hits(value, tol, ever)
 
     if ev["messages"]:
@@ -579,16 +656,17 @@ def _event_claims(facts: Facts, text: str, a: int, b: int, ids: list[int]) -> li
                 scale = 1000.0 if m[2] == "km" else 1.0
                 tol = (_half_unit(m[1]) * scale + 0.5
                        + _slack(seg, m.start(), _num(m[1]) * scale))
-                add(key, m, held(m, _num(m[1]) * scale, tol,
+                add(key, m, held(m.start(), m.end(), _num(m[1]) * scale, tol,
                                  [r[key] for e in group for r in e["current"]],
                                  [r[key] for e in group for r in e["messages"]]), label)
         for m in re.finditer(r"\b(\d+) (?:CDMs?|messages?)\b", seg):
             add("cdms", m, int(m[1]) in [len(e["messages"]) for e in group],
                 f"{len(ev['messages'])} messages")
-    for m, value, tol in _probabilities(seg):
-        add("pc", m, held(m, value, tol, [p for e in group for p in e["pcs"]],
-                          [p for e in group for p in e["every_pc"]]),
-            f"collision probability {ev['latest_pc'] or 0.0:.2e}")
+    for x, y, value, tol in _probabilities(seg):
+        out.append(Claim("pc", seg[x:y], a + x, a + y,
+                         held(x, y, value, tol, [p for e in group for p in e["pcs"]],
+                              [p for e in group for p in e["every_pc"]]),
+                         f"collision probability {ev['latest_pc'] or 0.0:.2e}"))
     for m, day, sod in _times(seg):
         add("tca", m, _time_matches(day, sod, [_dt(e["tca"]) for e in group]),
             f"closest approach {ev['tca']}")
@@ -610,6 +688,34 @@ def _event_claims(facts: Facts, text: str, a: int, b: int, ids: list[int]) -> li
 _WHOLE = (r"(?=(?: (?:events?|conj\w*|passes))?\**\s*(?:$|[.,;:|·/()\n]|and\b|&|active\b|now\b"
           r"|right now\b|out of\b|on the board\b|are active\b))")
 _TOTALS = (
+    ("decision", r"\b(?:operators?|someone|somebody) can act(?: on)?\b[^\w\n]{0,6}({d})\b"),
+    ("decision", r"({n})(?: critical)?(?: events?| approaches)?\b[^.;:\n\d]{0,70}?"
+                 r"\b(?:operators?|someone|somebody|you) can act\b"),
+    ("nobody", r"\b(?:nobody|no one) can act(?: on)?\b[^\w\n]{0,6}({d})\b"),
+    ("nobody", r"({n})(?: critical)?(?: events?| others?)?\b[^.;:\n\d]{0,30}?"
+               r"\bonly (?:dead|debris|derelict)"),
+    ("nobody", r"\b(?:debris|dead|derelict)\b[^.;\n\d]{0,60}?\bonly\b[^\w\n]{0,6}({d})\b"),
+    ("steerable", r"({n})(?: critical)?(?: events?)?\b[^.;:\n\d]{0,60}?\bcan steer\b"),
+    ("orbit changes", r"({n})\**\s+(?:possible |recorded )?(?:orbit changes?|man(?:eu|oeu)vers?"
+                      r"(?: candidates?| signatures?)?)\b"),
+    ("orbit satellites", r"\b(?:orbit changes?|candidates?|signatures?|man(?:eu|oeu)vers?)"
+                         r" (?:on|across|by|from|for) \**({n})\s+satellites?\b"),
+    ("resolved critical", r"({n})\**\s+criticals?(?: events?)?(?: have| has)?(?: been)?"
+                          r" (?:resolved|cleared|closed|passed)\b"),
+    ("resolved critical", r"({n})\**\s+former criticals?\b"),
+    ("resolved critical", r"\bresolved:\s+\**({d})\**\s+criticals?\b"),
+    ("level changes", r"\ball \**({n})\**(?:[ -](?:risk|level))* changes\b"),
+    ("level changes", r"\b(?:level|risk)[- ]changes:\s+\**({d})\b"),
+    ("new", r"({n})\**\s+(?:conj\w*|events?) (?:are|were) new\b"),
+    ("new", r"(?:\bnew:\s+|\brun added )\**({d})\b(?!\**\s+(?:new )?(?:critical|elevated))"),
+    ("new messages", r"\bnew\b[^.;\n\d]{0,40}?\b({d})[- ]CDMs?\b"),
+    ("resolved", r"(?:\bresolved:\s+|\bcleared )\**({d})\b"),
+    ("active", r"({n})\**\s+(?:conj\w*|events?) (?:are )?active\b"),
+    ("new critical|critical", r"\bnew(?: events?| conj\w*)?\b[^.;\n\d]{0,14}?\b({n})\**\s+"
+                              r"(?:of them |of which |are |were )*critical\b"
+                              r"(?!(?: events?)?(?: have| has)? (?:closed|cleared|resolved|passed))"),
+    ("new elevated|elevated", r"\bnew events?\b[^.;\n]{0,50}?\b({n})\**\s+"
+                              r"(?:of them |of which |are |were )*elevated\b"),
     ("decision", r"({n})(?: critical(?: events?)?)?[^.;\n\d]{0,24}?\bneeds? (?:a|someone's) decision"),
     ("decision", r"needs? a decision:? \**({n})"),
     ("nobody", r"({n})(?: critical(?: events?)?)?[^.;\n\d]{0,30}?\b(?:nobody|no one)\b"),
@@ -629,9 +735,9 @@ _TOTALS = (
     ("tracked", r"\bcatalog:?\s+(?:holds\s+)?\**({d})\b"),
     ("new", r"({n})\**\s+new\b(?! critical| elevated| Starlink)"),
     ("level changes", r"({n})\**\s+(?:level|risk)[- ]changes?\b"),
-    ("down", r"({n})\**\s+(?:events? )?(?:were |was )?(?:de-?escalat\w+|downgrad\w+)(?! to\b)"),
-    ("up", r"({n})\**\s+(?:events? )?(?:were |was )?(?:escalat\w+|upgrad\w+)(?! to\b)"),
-    ("resolved", r"({n})\**\s+(?:events? )?(?:were |was )?resolved\b(?!\s+critical)"),
+    ("down|to nominal", r"({n})\**\s+(?:events? )?(?:were |was )?(?:de-?escalat\w+|downgrad\w+)(?! to\b)"),
+    ("up|to critical", r"({n})\**\s+(?:events? )?(?:were |was )?(?:escalat\w+|upgrad\w+)(?! to\b)"),
+    ("resolved", r"({n})\**\s+(?:events? )?(?:were |was |are |have |has )?resolved\b(?!\s+critical)"),
 )
 _TOTAL_NAMES = {
     "decision": "critical events someone can act on", "nobody": "critical events nobody can act on",
@@ -639,14 +745,20 @@ _TOTAL_NAMES = {
     "elevated": "elevated events", "new": "new events", "new critical": "new critical events",
     "new elevated": "new elevated events", "resolved": "resolved events",
     "down": "events that dropped a level", "up": "events that rose a level",
-    "to critical": "events that rose to critical", "to nominal": "events that dropped to nominal"}
+    "to critical": "events that rose to critical", "to nominal": "events that dropped to nominal",
+    "steerable": "critical events with a satellite that steers",
+    "resolved critical": "critical events that resolved",
+    "new messages": "messages for a new event",
+    "orbit satellites": "satellites that changed orbit"}
+# "8 critical among displayed", "all 25 changes in the sample"
+_OF_A_LIST = re.compile(r"[^.;\n\d]{0,40}?\b(?:displayed|shown|listed|sample\w*)\b", re.I)
 # "170 new events (2 critical, 8 elevated)" and "since run 12: 3 critical" count a part
 _PART_OF = re.compile(r"\b(?:new|since|resolved|changes?|including|incl\.?|top|led by|of which)\b"
                       r"[^.\n]*$", re.I)
 
 
 # "OBJECT AV has 3 new elevated events", "moved up to elevated: 7", "the remaining 14"
-_NOT_THE_TOTAL = re.compile(r"\b(?:has|have|had|with|in|on|to|from|for|remaining|another|other|just|of"
+_NOT_THE_TOTAL = re.compile(r"\b(?:has|have|had|with|in|on|to|from|for|remaining|another|other|just|(?<!out )of"
                             r"|between|newly-?|one of|next|only)\s*\**$", re.I)
 
 
@@ -667,13 +779,19 @@ def _said(value: float, lo: int, hi: int) -> bool:
 def _total_claims(facts: Facts, text: str, spoken: bool) -> list[Claim]:
     number = rf"{NOT_IN_WORD}{NUM}" + (rf"|\b{_NUMBER_WORDS}" if spoken else "")
     out: list[Claim] = []
-    known = {**facts.totals(), **{k: (v, v) for k, v in facts.changes().items()}}
-    for key, pat in _TOTALS:
+    known = {**{k: [v] for k, v in facts.totals().items()},
+             **{k: [(v, v)] for k, v in facts.changes().items()}}
+    for keys, pat in _TOTALS:
+        key = keys.split("|")[0]
         for m in re.finditer(pat.replace("{n}", number).replace("{d}", NUM), text, re.I):
             a, b, raw = m.start(1), m.end(1), m[1]
-            if key not in known or any(c.start < b and a < c.end for c in out):
+            if key.startswith("orbit"):
+                known.update(facts.orbit_totals())      # slow to count: only when asked
+            if (key not in known and key != "new messages") or any(
+                    c.start < b and a < c.end for c in out):
                 continue
-            if key in ("critical", "elevated", "active") and _PART_OF.search(text[:a]):
+            if (_OF_A_LIST.match(text, b) or key in ("critical", "elevated", "active")
+                    and _PART_OF.search(text[:a])):
                 continue
             value = _num(raw) if raw[0].isdigit() else _words_to_int(raw)
             if ((key == "tracked" and value < 1000) or _NOT_THE_TOTAL.search(text[:m.start()])
@@ -681,16 +799,68 @@ def _total_claims(facts: Facts, text: str, spoken: bool) -> list[Claim]:
                     or (key != "tracked" and raw.isdigit() and len(raw) > 5)
                     or (value < 2 and not raw[0].isdigit())):
                 continue
-            lo, hi = known[key]
-            count = f"{lo:,}" if lo == hi else f"{lo:,} to {hi:,}"
-            out.append(Claim("total", raw, a, b,
-                             _said(value, lo, hi) if spoken else lo <= value <= hi,
-                             f"{count} {_TOTAL_NAMES.get(key, key)}"))
-    if "run" in known:
-        for m in re.finditer(r"\brun (\d+)\b", text, re.I):
-            ok = int(m[1]) in (known["run"][0], known["previous run"][0])
-            out.append(Claim("run", m.group(0), m.start(), m.end(), ok,
-                             f"latest refresh is run {known['run'][0]}"))
+            if key == "new messages":
+                known[key] = [facts.new_messages()]
+            spans = [s for k in keys.split("|") for s in known.get(k, ())]
+            ok = any(_said(value, *s) if spoken else s[0] <= value <= s[1] for s in spans)
+            lo, hi = next((s for s in spans if s[0] <= value <= s[1]), spans[0])
+            fact = f"{lo:,} {_TOTAL_NAMES.get(key, key)}" if lo == hi else (
+                f"{lo:,} to {hi:,} {_TOTAL_NAMES.get(key, key)}")
+            if key.startswith("orbit"):
+                fact = (f"{spans[0][1]:,} {_TOTAL_NAMES.get(key, key)} in 7 days, "
+                        f"{spans[1][1]:,} in 48 hours")
+            out.append(Claim("total", raw, a, b, ok, fact))
+    return out + _run_claims(facts, text, times=not spoken)
+
+
+_RUN = re.compile(r"\brun\s*\(?\**#?(\d+)(?:\s*(?:→|->|–|to)\s*(?:run )?(\d+))?\b", re.I)
+# a time that belongs to the data: "WATCH LOG: run 605, ingest 2026-10-23 19:27Z"
+_ABOUT_DATA = re.compile(r"\b(?:run \d+|ingest\w*|refresh\w*|finished|updated?|watch log)\b"
+                         r"(?:(?!\b(?:TCA|about|near|around|forecast|Kp|weather)\b)[^.;\n]){0,32}$", re.I)
+_DATE = re.compile(r"(?<![\w-])(20\d\d-\d\d-\d\d)(?!\d)")
+
+
+def _run_claims(facts: Facts, text: str, times: bool) -> list[Claim]:
+    """Refresh numbers, and the times and dates written beside them."""
+    known, out = facts.changes(), []
+    if "run" not in known:
+        return out
+    ids = (known["run"], known["previous run"])
+    for m in _RUN.finditer(text):
+        ok = all(int(n) in ids for n in m.groups() if n)
+        out.append(Claim("run", m.group(0), m.start(), m.end(), ok,
+                         f"latest refresh is run {ids[0]}, before it run {ids[1]}"))
+    for m in re.finditer(r"(?<![\w.,-])(\d+)\s*(?:→|->|to)\s*\**(\d+)\b", text):
+        if (int(m[1]), int(m[2])) == ids[::-1] and not any(
+                c.start < m.end() and m.start() < c.end for c in out):
+            out.append(Claim("run", m.group(0), m.start(), m.end(), True,
+                             f"latest refresh is run {ids[0]}, before it run {ids[1]}"))
+    model = facts.conn.execute(
+        "SELECT model_version FROM risk_predictions WHERE prediction_time <= ?"
+        " ORDER BY id DESC LIMIT 1", (facts.end,)).fetchone()
+    for m in re.finditer(r"\bvigil[- ](\d+\.\d+)\b", text, re.I) if model else ():
+        out.append(Claim("run", m.group(0), m.start(), m.end(),
+                         model[0] == f"vigil-{m[1]}", f"risk model {model[0]}"))
+    if not times:                           # spoken times are checked with the events'
+        return out
+    row = facts.conn.execute("SELECT started_at, finished_at FROM refresh_runs WHERE id = ?",
+                             (ids[1],)).fetchone()
+    ingest = facts.conn.execute("SELECT MAX(ingested_at) FROM tle_history"
+                                " WHERE ingested_at <= ?", (facts.end,)).fetchone()[0]
+    moments = [_dt(x) for x in (*facts.refreshed, row["started_at"], row["finished_at"],
+                                facts.start, facts.end, ingest) if x]
+    fact = f"data from {facts.refreshed[0]}"
+    for at, line in _lines(text):
+        for m, day, sod in _times(line):
+            if _ABOUT_DATA.search(line[:m.start()]) and not re.match(r"\s*[-–]\s*\d", line[m.end():]):
+                tol = 600.0 if _ABOUT.search(line[:m.start()]) else TCA_TOLERANCE_S
+                out.append(Claim("run", m.group(0), at + m.start(), at + m.end(),
+                                 _time_matches(day, sod, moments, tol), fact))
+        for m in _DATE.finditer(line):
+            if _ABOUT_DATA.search(line[:m.start()]) and not any(
+                    c.start < at + m.end() and at + m.start() < c.end for c in out):
+                out.append(Claim("run", m[1], at + m.start(), at + m.end(),
+                                 m[1] in {f"{t:%Y-%m-%d}" for t in moments}, fact))
     return out
 
 
@@ -698,7 +868,7 @@ def _weather_claims(facts: Facts, text: str) -> list[Claim]:
     w, out = facts.weather or {}, []
     for pat, key, label in (
             (r"\bKp(?: index)?(?: of| is| at|:)?\s*(\d(?:\.\d+)?)", "kp", "Kp now"),
-            (r"\b(?:forecast (?:max(?:imum)?|peak)|max(?:imum)? forecast)(?: of| is|:)?(?: Kp)?"
+            (r"\b(?:(?:forecast|fcst) (?:max(?:imum)?|peak)|max(?:imum)? forecast)(?: of| is|:)?(?: Kp)?"
              r"\s*(\d(?:\.\d+)?)", "kp_forecast_max", "highest Kp forecast")):
         if w.get(key) is None:
             continue
@@ -773,8 +943,8 @@ def _named(families: dict, seg: str) -> list[tuple[int, int, list]]:
         words = r"[^A-Za-z0-9\n]{0,3}".join(map(re.escape, re.findall(r"[A-Z0-9]+", family)))
         for m in re.finditer(rf"(?<![A-Za-z0-9]){words}(?![A-Za-z])", seg, re.I):
             listed = _NUMBER_LIST.match(seg, m.end())
-            if listed and not re.fullmatch(r"\d{5,}", listed[1]):       # not a catalog number
-                chosen = _members(numbers, listed[1])
+            if listed and (listed[1] in numbers or not re.fullmatch(r"\d{5,}", listed[1])):
+                chosen = _members(numbers, listed[1])       # else a catalog number
             else:
                 chosen = list(numbers) if len(family) > 2 else []
             end = listed.end() if listed else m.end()
@@ -799,8 +969,13 @@ def _orbit_claims(facts: Facts, at: int, line: str) -> list[Claim]:
             names = _named(present, seg) if names is None else names
             near_by = [g for a, b, g in names if done <= a < m.start()]
             between, done = seg[done:m.start()], m.end()
+            short = re.search(r"(?:^|[\s,/])-(\d{1,5})\b", between)
             if near_by:
                 group = [x for g in near_by for x in g] if all(near_by) else []
+            elif short and group:           # "QIANFAN-185 +16 km, -230 +15 km"
+                family = group[0][0].rsplit(" ", 1)[0]
+                changes = present.get(family, {}).get(short[1])
+                group = [(f"{family} {short[1]}", changes)] if changes else []
             elif re.search(r"[A-Z]{2,}[\w-]*[\s-]?[A-Z]?\d", between):
                 group = []                  # a satellite with no recorded change
             if (not 0 < len(group) <= MAX_NAMED or _EXPECTED.match(seg, m.end())
@@ -819,14 +994,45 @@ def _orbit_claims(facts: Facts, at: int, line: str) -> list[Claim]:
 
 # --- the whole entry -------------------------------------------------------------------------------
 
-# what a reader would take as a fact: a number with a unit, or a probability
-_FIGURE = re.compile(rf"{NOT_IN_WORD}{NUM}\s*(?:km/s|m/s|km|m|°|%|meters?|metres?|CDMs?)(?![\w/])"
-                     rf"|{_SCI.pattern}", re.I)
+# every number a reader would take as a fact: not the "72 h" every log repeats
+_FIGURE = re.compile(rf"{_SCI.pattern}|{NOT_IN_WORD}{NUM}(?![\w]|[.:,-]\d)"
+                     r"(?:\s*(?:km/s|m/s|km|m|°|%|deg|meters?|metres?|CDMs?)(?![\w/]))?", re.I)
+_WINDOW = re.compile(r"(?:72|48)(?:[- ]?h(?:ours?|rs?)?\b)", re.I)
 
 
-def _unchecked(text: str, claims: list[Claim]) -> int:
-    return sum(1 for m in _FIGURE.finditer(text)
-               if not any(c.start < m.end() and m.start() < c.end for c in claims))
+def _unchecked(text: str, claims: list[Claim]) -> list[list[int]]:
+    """[[start, end], ...] of the numbers no check covers."""
+    return [[m.start(), m.end()] for m in _FIGURE.finditer(text)
+            if not _WINDOW.match(text, m.start())
+            and not any(c.start < m.end() and m.start() < c.end for c in claims)]
+
+
+_NAMED_NUMBER = re.compile(r"\b([A-Za-z]{2,})[\s-]{1,2}(?=\d)")
+_CATALOG_NUMBER = re.compile(r"(?<![\w#.,:-])(\d{3,6})(?![\w.,:-]*\d)")
+
+
+def _name_claims(facts: Facts, text: str, taken: list[Claim]) -> list[Claim]:
+    """Numbered satellites named outside an event: "MMS 1-4", "EXPRESS 80",
+    "TBA 87245". Those in the catalog are confirmed; the rest stay unchecked."""
+    words, numbers = facts.names()
+    out = []
+    for m in _NAMED_NUMBER.finditer(text):
+        known = words.get(m[1].upper())
+        listed = _NUMBER_LIST.match(text, m.end()) if known else None
+        if not listed or not listed[1] or re.match(
+                r"\s*(?:km|m|deg|°|%|percent|new|critical|elevated|events?)\b", text[listed.end():]):
+            continue
+        tokens = re.findall(r"\d+", listed[1])
+        if tokens and all(t in known for t in tokens):
+            out.append(Claim("name", text[m.start():listed.end()], m.start(), listed.end(),
+                             True, "in the satellite catalog"))
+    for m in _CATALOG_NUMBER.finditer(text):
+        name = numbers.get(m[1])
+        word = re.findall(r"[A-Za-z]{2,}", name or "")[:1]
+        if word and re.search(rf"\b{word[0]}\b", text[max(0, m.start() - 40):m.start()], re.I):
+            out.append(Claim("name", m[1], m.start(), m.end(), True,
+                             f"catalog number of {name}"))
+    return [c for c in out if not any(o.start < c.end and c.start < o.end for o in taken)]
 
 
 def _lines(text: str):
@@ -860,19 +1066,22 @@ def check_summary(facts: Facts, text: str) -> list[Claim]:
         about = _approach_claims(facts, at, line)
         claims += about or _orbit_claims(facts, at, line)
     claims += _total_claims(facts, rest, spoken=False) + _weather_claims(facts, rest)
-    for key in ("nobody", "someone"):
+    fits = {"unseen": lambda who: who != "steer", "nobody": lambda who: who == "nobody",
+            "someone": lambda who: who != "nobody"}
+    for key, fit in fits.items():
         for m in _SAYS[key].finditer(rest):
             if any(c.start < m.end() and m.start() < c.end for c in claims):
                 continue
             about = _events_meant(rest, m, by_line)
-            odd = next((e for e in about if (e["who"] == "nobody") != (key == "nobody")), None)
             if about:
-                claims.append(Claim(
-                    "status", m.group(0), m.start(), m.end(), odd is None,
-                    f"#{(odd or about[0])['id']} "
-                    + ("involves" if (odd or about[0])["who"] != "nobody" else "does not involve")
-                    + " a working satellite"))
-    return _tidy(claims)
+                e = next((e for e in about if not fit(e["who"])), about[0])
+                claims.append(Claim("status", m.group(0), m.start(), m.end(), fit(e["who"]),
+                                    f"#{e['id']} " + _WHO[e["who"]]))
+    return _tidy(claims + _name_claims(facts, text, claims))
+
+
+_WHO = {"steer": "involves a satellite that steers", "operator": "involves a working satellite",
+        "nobody": "does not involve a working satellite"}
 
 
 def _events_meant(text: str, m, by_line: dict[int, list[dict]]) -> list[dict]:
@@ -911,8 +1120,8 @@ def check_spoken(facts: Facts, text: str, summary: str) -> list[Claim]:
             claims.append(Claim("miss", m.group(0), m.start(), m.end(),
                                 _hits(_num(m[1]), _half_unit(m[1]) + 0.5, miss),
                                 "miss distances of the events in this log"))
-        for m, value, tol in _probabilities(text):
-            claims.append(Claim("pc", m.group(0), m.start(), m.end(), _hits(value, tol, pcs),
+        for x, y, value, tol in _probabilities(text):
+            claims.append(Claim("pc", text[x:y], x, y, _hits(value, tol, pcs),
                                 "probabilities of the events in this log"))
         for m, day, sod in _times(text):
             claims.append(Claim("tca", m.group(0), m.start(), m.end(),
@@ -923,21 +1132,35 @@ def check_spoken(facts: Facts, text: str, summary: str) -> list[Claim]:
                                                for o in e["objects"])), None)
         if about:                           # "ORBCOMM FM 3, an active payload"
             claims += _status_claims(s.group(0), s.start(), about["objects"])
-    return _tidy(claims)
+    return _tidy(claims + _name_claims(facts, text, claims))
 
 
 def check(facts: Facts, summary: str, spoken: str) -> dict:
     """The stored result: counts plus every claim, for the pages to mark up."""
     written, said = check_summary(facts, summary), check_spoken(facts, spoken, summary)
     every = written + said
+    loose = _unchecked(summary, written), _unchecked(spoken, said)
     return {
         "checked": len(every), "ok": sum(c.ok for c in every),
         "wrong": sum(not c.ok for c in every),
-        "unchecked": _unchecked(summary, written) + _unchecked(spoken, said),
+        "unchecked": len(loose[0]) + len(loose[1]),
+        "loose": loose[0], "spoken_loose": loose[1],
         "data_until": facts.end,
         "claims": [asdict(c) for c in written],
         "spoken_claims": [asdict(c) for c in said],
     }
+
+
+def loose_numbers(result: dict, summary: str, spoken: str) -> list[str]:
+    """Each number no check covered, with the words around it."""
+    out = []
+    for where, text, spans in (("summary_md", summary, result["loose"]),
+                               ("spoken", spoken, result["spoken_loose"])):
+        for a, b in spans:
+            lead = text[max(0, a - 30):a].split("\n")[-1].lstrip("*- ")
+            tail = text[b:b + 30].split("\n")[0]
+            out.append(f'{where}: "{text[a:b]}" in "{lead}{text[a:b]}{tail}"')
+    return out
 
 
 def problems(result: dict) -> list[str]:
