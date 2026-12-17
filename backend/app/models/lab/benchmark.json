@@ -32,6 +32,7 @@
     "gate_status": "not_passed",
     "placement": 10,
     "locked_before_testing": true,
+    "first_look_L": 0.6825,
     "decision": "set for the official test's published class mix (150 of 2,167 high-risk)",
     "code": "280ce55c212c352110a168ad501cbea0f90a20d9"
   },
@@ -149,19 +150,11 @@
     "model": "VIGIL's classifier, all CDM fields (research build)",
     "calls": 486,
     "stay_high_risk": 162,
-    "keep_true_calls_pct": 95,
-    "removed_pct": 27.9,
-    "ci95_pct": [
-      20.1,
-      35.5
-    ],
-    "public_counterparts_removed_pct": 20.1,
-    "latest_risk_removed_pct": 9.3,
-    "latest_risk_ci95_pct": [
-      5.4,
-      14.9
-    ],
-    "evaluation": "pooled cross-validation over 10,460 ESA events (the latest-risk filter is post hoc)"
+    "removed_pct": 23.9,
+    "kept_pct": 96.0,
+    "latest_risk_removed_pct": 9.6,
+    "latest_risk_kept_pct": 94.7,
+    "evaluation": "cross-validation over 10,460 ESA events, 5 times; each threshold is set inside the training folds to keep 95% of true calls"
   },
   "live_model_note": "The console scores live events with VIGIL-0.4; these are research builds evaluated in the VIGIL Lab.",
   "sources": [
@@ -178,12 +171,16 @@
       "sha256": "164849f83495c86a7a3c5ee23f76658a22f7fb4e367fb9b9dc11d11d52ed876e"
     },
     {
-      "path": "reports/paper/public.json",
-      "sha256": "58050ae0c9d8e1687fc4e42a3b6044bad365a8a19f4f360d70effb2e32440459"
+      "path": "reports/paper/review_cv.json",
+      "sha256": "1ce08d539bf0b25d976a7b0d43ac842106206214bdc6200e7765634fc8afd0ba"
     },
     {
       "path": "reports/paper/ew_posthoc.json",
       "sha256": "729cfc5a9633a3cf9cf2add40503a5f835952aeeee84d534d9b574a4949ba809"
+    },
+    {
+      "path": "reports/vigil-lab-sealed/lab_report.json",
+      "sha256": "cadeffaec5ba95b612ec33d0c4e5054eb922266f5734a9c2ea65ac989d92136c"
     }
   ]
 }

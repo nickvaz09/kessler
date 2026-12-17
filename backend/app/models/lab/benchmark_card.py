@@ -21,8 +21,9 @@ OUT = Path(__file__).with_name("benchmark.json")
 SEALED_R2 = "reports/vigil-lab-r2-sealed/lab_report.json"
 POOLED_R1 = "reports/vigil-lab-pooled/lab_report.json"
 POOLED_R2 = "reports/vigil-lab-r2-pooled/lab_report.json"
-PUBLIC = "reports/paper/public.json"          # round 4 P8: VIGIL's classifier as a false-alarm filter
+REVIEW = "reports/paper/review_cv.json"       # false-alarm filter, threshold set inside the training folds
 EW_POSTHOC = "reports/paper/ew_posthoc.json"  # post hoc: the latest risk itself as the baseline
+SEALED_R1 = "reports/vigil-lab-sealed/lab_report.json"  # the first of two looks at the official test
 # Uriot et al. 2022, §6.1: the organisers trained 5,000 gradient-boosting
 # models; the single one that beat the baseline on both train and test
 # scored 0.684 on the official test, "would have ranked 11th". ESA does not
@@ -41,13 +42,14 @@ def build() -> dict:
     sealed, f1 = _load(SEALED_R2)
     pooled1, f2 = _load(POOLED_R1)
     pooled2, f3 = _load(POOLED_R2)
-    public, f4 = _load(PUBLIC)
+    review, f4 = _load(REVIEW)
     ewp, f5 = _load(EW_POSTHOC)
+    first, f6 = _load(SEALED_R1)
     lat = ewp["early_warning"]["latest_risk_ranking"]
     a0 = ewp["early_warning"]["contrasts_vs_latest_risk"]["A0"]
     a0_roc = ewp["early_warning"]["roc_contrasts_vs_latest_risk"]["A0"]
-    fa = public["p8_false_alarms"]
-    fa_lat = ewp["false_alarms"]["latest_risk_ranking"]["false_alarms_removed_at_95pct"]
+    fa = review["p8_false_alarms"]["pooled_totals"]
+    repeats = review["repeats"]
     t = sealed["test"]
     name = sealed["gate_vigil"]["serving"]["candidate"]
     r = t["regression"][name]
@@ -74,6 +76,7 @@ def build() -> dict:
             "gate_status": sealed["gate_vigil"]["serving"]["status"],
             "placement": compete.placement(r["L"]["mean"]),
             "locked_before_testing": True,
+            "first_look_L": round(first["test"]["regression"]["hurdle_lrp_serving"]["L"]["mean"], 4),
             "decision": "set for the official test's published class mix (150 of 2,167 high-risk)",
             "code": (sealed.get("mode") or {}).get("code", {}).get("commit"),
         },
@@ -111,18 +114,18 @@ def build() -> dict:
         },
         "false_alarms": {
             "model": "VIGIL's classifier, all CDM fields (research build)",
-            "calls": fa["n_calls"], "stay_high_risk": fa["n_stay_high_risk"], "keep_true_calls_pct": 95,
-            "removed_pct": round(100 * fa["false_alarms_removed_at_95pct"]["A0"]["mean"], 1),
-            "ci95_pct": [round(100 * v, 1) for v in fa["false_alarms_removed_at_95pct"]["A0"]["ci95"]],
-            "public_counterparts_removed_pct": round(100 * fa["false_alarms_removed_at_95pct"]["PUB"]["mean"], 1),
-            "latest_risk_removed_pct": round(100 * fa_lat["mean"], 1),
-            "latest_risk_ci95_pct": [round(100 * v, 1) for v in fa_lat["ci95"]],
-            "evaluation": f"pooled cross-validation over {public['n_eligible']:,} ESA events "
-                          "(the latest-risk filter is post hoc)",
+            "calls": (fa["A0"]["fa"] + fa["A0"]["stay"]) // repeats,
+            "stay_high_risk": fa["A0"]["stay"] // repeats,
+            "removed_pct": round(100 * fa["A0"]["fa_removed"], 1),
+            "kept_pct": round(100 * fa["A0"]["kept"], 1),
+            "latest_risk_removed_pct": round(100 * fa["latest"]["fa_removed"], 1),
+            "latest_risk_kept_pct": round(100 * fa["latest"]["kept"], 1),
+            "evaluation": f"cross-validation over {review['n_eligible']:,} ESA events, {repeats} times; "
+                          "each threshold is set inside the training folds to keep 95% of true calls",
         },
         "live_model_note": "The console scores live events with VIGIL-0.4; these are research "
                            "builds evaluated in the VIGIL Lab.",
-        "sources": [f1, f2, f3, f4, f5],
+        "sources": [f1, f2, f3, f4, f5, f6],
     }
 
 
