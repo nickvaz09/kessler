@@ -85,13 +85,11 @@ def open_count(conn) -> int:
 def list_approaches(limit: int = Query(50, ge=1, le=200), conn=Depends(db.get_db)):
     items = query(conn)
     since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime(approach.ISO_FMT)
-    burns = conn.execute(
-        "SELECT COUNT(*) AS n, COUNT(DISTINCT satellite_id) AS s FROM maneuvers"
-        " WHERE to_epoch >= ?", (since,)).fetchone()
+    changes, satellites = approach.judged(conn, since)
     return {
         "open": sum(1 for i in items if i["status"] == "active" and not i["expected"]),
         "count": len(items), "items": items[:limit], "rule": rule(),
-        "checked_7d": {"orbit_changes": burns["n"], "satellites": burns["s"]},
+        "checked_7d": {"orbit_changes": changes, "satellites": satellites},
         "cases": cases.list_cases(),
     }
 
@@ -132,7 +130,8 @@ def get_approach(approach_id: int = Path(ge=0, le=conjunctions_api.INT64_MAX),
         for who, sid in (("mover", row["mover_id"]), ("target", row["target_id"]))
         for r in conn.execute(
             "SELECT to_epoch, kind, delta_sma_km, delta_inc_deg FROM maneuvers"
-            " WHERE satellite_id = ? AND to_epoch >= ? ORDER BY to_epoch",
+            " WHERE satellite_id = ? AND to_epoch >= ?"
+            "   AND kind IN ('sma_raise', 'sma_drop', 'inclination') ORDER BY to_epoch",
             (sid, start.strftime(approach.ISO_FMT)))]
     item["also"] = [i for i in query(
         conn, "a.id <> ? AND a.mover_id IN (?, ?) AND a.target_id IN (?, ?)",

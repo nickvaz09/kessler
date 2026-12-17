@@ -316,6 +316,53 @@ def test_steering_needs_two_height_changes(conn):
     assert set(anomaly.steering(conn, now=later)) == {twice}
 
 
+def test_a_change_across_a_long_gap_is_not_an_orbit_change(conn):
+    # weeks without downloads: the orbit differs, but nobody can say when it moved
+    sid = _seed(conn, 90015, "BACK AFTER A PAUSE", [
+        make_tle(90015, 97.8, 100.0, 0.0005, 0.0, 10.0, mm, NOW - timedelta(days=d))
+        for d, mm in ((56, 15.0), (2, 15.01), (1, 15.02))])
+    assert anomaly.record_maneuvers(conn, now=NOW) == 1
+    kinds = [r["kind"] for r in conn.execute(
+        "SELECT kind FROM maneuvers WHERE satellite_id = ? ORDER BY to_epoch", (sid,))]
+    assert kinds == ["sma_drop_gap", "sma_drop"]      # the first is kept apart
+    assert anomaly.steering(conn, now=NOW) == {}      # and is no sign of steering
+    assert approach.judged(conn, _iso(NOW - timedelta(days=7))) == (1, 1)
+    assert [m["kind"] for m in anomaly.find_maneuvers(conn, "")] == ["sma_drop"]
+
+
+def test_a_pause_of_under_three_days_still_logs_the_change(conn):
+    quiet = _seed(conn, 90016, "QUIET", [
+        make_tle(90016, 97.8, 100.0, 0.0005, 0.0, 10.0, 15.0, NOW - timedelta(days=9)),
+        make_tle(90016, 97.8, 100.0, 0.0005, 0.0, 10.0, 15.0, NOW - timedelta(days=8))])
+    anomaly.record_maneuvers(conn, now=NOW - timedelta(days=7))
+    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
+                 " delta_sma_km, delta_inc_deg, found_at) VALUES (?, 'a', 'b', 'x', 0, 0, 'c')",
+                 (quiet,))                # the log is no longer empty
+    sid = _seed(conn, 90017, "MOVED IN THE PAUSE", [
+        make_tle(90017, 97.8, 100.0, 0.0005, 0.0, 10.0, mm, NOW - timedelta(hours=h))
+        for h, mm in ((75, 15.0), (5, 15.01))])
+    assert anomaly.record_maneuvers(conn, now=NOW) == 1
+    assert conn.execute("SELECT COUNT(*) FROM maneuvers WHERE satellite_id = ?",
+                        (sid,)).fetchone()[0] == 1
+
+
+def test_judged_counts_what_the_rule_looks_at(conn):
+    week = _iso(NOW - timedelta(days=7))
+    assert approach.judged(conn, week) == (0, 0)
+    def moves(norad, name, mm, tilt=97.8):
+        return _seed(conn, norad, name, [
+            make_tle(norad, 97.8, 100.0, 0.0005, 0.0, 10.0, mm, NOW - timedelta(hours=30)),
+            make_tle(norad, tilt, 100.0, 0.0005, 0.0, 10.0, mm + 0.01,
+                     NOW - timedelta(hours=6))])
+    moves(90021, "LOW ONE", 15.0, tilt=97.9)      # height and tilt: still one change
+    moves(90022, "HIGH ONE", 2.0)                 # far above low orbit
+    junk = moves(90023, "OLD STAGE", 15.0)
+    conn.execute("UPDATE satellites SET object_type = 'ROCKET BODY' WHERE id = ?", (junk,))
+    anomaly.record_maneuvers(conn, now=NOW)
+    assert conn.execute("SELECT COUNT(*) FROM maneuvers").fetchone()[0] == 4
+    assert approach.judged(conn, week) == (1, 1)
+
+
 def test_two_changes_far_apart_are_not_steering(conn):
     sid = _seed(conn, 90014, "RARELY MOVES", [
         make_tle(90014, 97.8, 100.0, 0.0005, 0.0, 10.0, mm, NOW - timedelta(days=d))

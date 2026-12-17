@@ -58,9 +58,12 @@ DAY_S = 86400.0
 ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 MAX_ELEMENT_AGE_DAYS = 5.0     # older element sets can't place a satellite
-MAX_BURN_GAP_DAYS = 3.0        # a wider gap can't tell one burn from slow drift
+MAX_BURN_GAP_DAYS = anomaly.MAX_PAIR_DAYS   # a wider gap isn't one burn
 LOST_AFTER_DAYS = 30.0         # no orbit data for this long ends an open alert
 LOW_ORBIT_A_KM = RE_KM + 2000.0
+# turns a day at that height: fewer means a higher orbit
+LOW_ORBIT_MIN_REV_DAY = DAY_S / (2.0 * math.pi) * math.sqrt(
+    MU_KM3_S2 / LOW_ORBIT_A_KM ** 3)
 LOOKAHEAD_H = 72.0             # closest pass ahead, for the live picture
 
 # columns of the element arrays below
@@ -279,6 +282,26 @@ def find(conn, since: str, known_by: str | None = None, maneuvers=None,
                            "delta_sma_km": m["delta_sma_km"],
                            "delta_inc_deg": m["delta_inc_deg"]})
     return alerts
+
+
+def judged(conn, since: str) -> tuple[int, int]:
+    """(orbit changes, satellites) the rule has looked at since `since` (ISO):
+    changes by payloads in low orbit, one for each satellite and element set."""
+    low = set()
+    for r in conn.execute(
+            "SELECT DISTINCT m.satellite_id AS sid, m.to_epoch AS at, t.line2 AS line2"
+            "  FROM maneuvers m"
+            "  JOIN satellites s ON s.id = m.satellite_id"
+            "  JOIN tle_history t ON t.satellite_id = m.satellite_id"
+            "                    AND t.epoch = m.to_epoch"
+            " WHERE m.to_epoch >= ? AND s.object_type = 'PAYLOAD'"
+            "   AND m.kind IN ('sma_raise', 'sma_drop', 'inclination')", (since,)):
+        try:
+            if float(r["line2"][52:63]) >= LOW_ORBIT_MIN_REV_DAY:
+                low.add((r["sid"], r["at"]))
+        except (ValueError, IndexError):
+            continue
+    return len(low), len({sid for sid, _ in low})
 
 
 # --- live picture of one pair -----------------------------------------------------------

@@ -19,6 +19,16 @@ def iso(hours: float, base: datetime = NOW) -> str:
     return (base + timedelta(hours=hours)).strftime(ISO)
 
 
+def orbit_change(conn, satellite_id, start, end, km, found):
+    """One stored orbit change, with the element set it was read from."""
+    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
+                 " delta_sma_km, delta_inc_deg, found_at) VALUES"
+                 " (?, ?, ?, 'sma_raise', ?, 0.001, ?)", (satellite_id, start, end, km, found))
+    line2 = f"2 {90000 + satellite_id:05d}  97.8000 100.0000 0005000   0.0000  10.0000 15.00000000    09"
+    conn.execute("INSERT INTO tle_history (satellite_id, epoch, line1, line2, ingested_at)"
+                 " VALUES (?, ?, '1', ?, ?)", (satellite_id, end, line2, found))
+
+
 def seed(conn, now: datetime = NOW):
     """Two refreshes an hour apart; four events, one approach, two orbit changes."""
     def t(hours):
@@ -59,9 +69,7 @@ def seed(conn, now: datetime = NOW):
     conn.executemany("INSERT INTO refresh_runs (id, started_at, finished_at, stats_json)"
                      " VALUES (?, ?, ?, '{}')",
                      [(618, t(-1.6), t(-1.4)), (619, t(-0.6), t(-0.4))])
-    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
-                 " delta_sma_km, delta_inc_deg, found_at) VALUES"
-                 " (6, ?, ?, 'sma_raise', 15.24, 0.001, ?)", (t(-12), t(-5), t(0)))
+    orbit_change(conn, 6, t(-12), t(-5), 15.24, t(0))
     conn.execute(
         "INSERT INTO approaches (id, mover_id, target_id, kind, maneuver_at, detected_at,"
         " delta_sma_km, delta_inc_deg, dv_ms, before_json, after_json, latest_json,"
@@ -348,14 +356,24 @@ def test_counts_in_other_words(conn, text, wrong):
 
 
 def test_orbit_change_of_a_satellite_with_a_long_number(conn):
-    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
-                 " delta_sma_km, delta_inc_deg, found_at) VALUES"
-                 " (9, ?, ?, 'sma_raise', 16.807, 0.0, ?)", (iso(-9), iso(-6), iso(0)))
+    orbit_change(conn, 9, iso(-9), iso(-6), 16.807, iso(0))
     for km, ok in (("16.807", True), ("18.607", False)):
         [c] = [c for c in factcheck.check_summary(
             facts(conn), f"Largest: STARLINK-31069 raised its orbit by {km} km.")
             if c.kind == "orbit"]
         assert c.ok is ok
+
+
+def test_a_difference_across_a_data_gap_can_be_looked_up_but_is_not_counted(conn):
+    before = facts(conn).orbit_totals()
+    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
+                 " delta_sma_km, delta_inc_deg, found_at) VALUES"
+                 " (9, ?, ?, 'sma_raise_gap', 66.0, 0.0, ?)", (iso(-150), iso(-6), iso(0)))
+    [c] = [c for c in factcheck.check_summary(
+        facts(conn), "An older log said STARLINK-31069 raised its orbit by 66 km.")
+        if c.kind == "orbit"]
+    assert c.ok
+    assert facts(conn).orbit_totals() == before
 
 
 def test_a_number_no_check_covers_is_marked(conn):

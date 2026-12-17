@@ -261,7 +261,9 @@ class Facts:
     # orbit changes, approaches ..........................................................
     def orbit_changes(self) -> dict[str, dict[str, list[tuple[float, float]]]]:
         """family -> {number: [(height change km, tilt change deg)]}, last 8 days.
-        'MMS 3' is family 'MMS', number '3'; a name without a number has ''."""
+        'MMS 3' is family 'MMS', number '3'; a name without a number has ''.
+        Differences across a gap in the data are in it too: logs written before
+        the three-day rule could mention them."""
         if self._orbit is None:
             # orbit data can carry an epoch a few days ahead of its release
             since, until = ((_dt(self.end) + timedelta(days=d)).strftime(ISO_FMT)
@@ -281,20 +283,18 @@ class Facts:
         """Orbit changes and the satellites that made them, as each tool counts
         them: get_approaches over 7 days, get_anomalies over 48 hours."""
         if self._orbit_totals is None:
-            from backend.app.models import anomaly
+            from backend.app.models import anomaly, approach
             week = []
             for at in (self.start, self.end):
                 since = (_dt(at) - timedelta(days=7)).strftime(ISO_FMT)
-                week.append(self.conn.execute(
-                    "SELECT COUNT(*) AS n, COUNT(DISTINCT satellite_id) AS s"
-                    " FROM maneuvers WHERE to_epoch >= ?", (since,)).fetchone())
+                week.append(approach.judged(self.conn, since))
             cutoff = (_dt(self.end) - timedelta(hours=48)).strftime(ISO_FMT)
             found = anomaly.find_maneuvers(self.conn, cutoff, self.end)
             sats = len({m["satellite_id"] for m in found})
             self._orbit_totals = {
-                "orbit changes": [tuple(sorted((week[0]["n"], week[1]["n"]))),
+                "orbit changes": [tuple(sorted((week[0][0], week[1][0]))),
                                   (len(found), len(found))],
-                "orbit satellites": [tuple(sorted((week[0]["s"], week[1]["s"]))),
+                "orbit satellites": [tuple(sorted((week[0][1], week[1][1]))),
                                      (sats, sats)]}
         return self._orbit_totals
 

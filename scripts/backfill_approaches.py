@@ -3,8 +3,8 @@
 Runs the alert rule (backend/app/models/approach.py) over the stored history,
 download by download, using only what was known at each moment. The alerts it
 would have raised are stored with origin 'replay', so the pages can tell them
-from alerts raised live. Every orbit change is logged on the way, and the pairs
-still together are brought up to date. Safe to run twice.
+from alerts raised live. The log of orbit changes is built again from the
+history, and the pairs still together are brought up to date. Safe to run twice.
 
     .venv/bin/python scripts/backfill_approaches.py
 """
@@ -58,7 +58,12 @@ def main() -> None:
         stored += approach.record(conn, found, at, origin="replay")
     print(f"replayed {first} to {last}: {burns:,} orbit changes, {stored} new alerts")
     print(f"archived orbit data for days without downloads: {fill_gaps(conn, first):,} sets")
-    print(f"orbit changes logged: {anomaly.record_maneuvers(conn, since_hours=24 * 400):,} new")
+    conn.execute("DELETE FROM maneuvers")    # an empty log is filled from all history
+    print(f"orbit changes logged: {anomaly.record_maneuvers(conn):,}")
+    wide = conn.execute("SELECT COUNT(*) FROM maneuvers WHERE kind LIKE ?",
+                        ("%" + anomaly.UNDATED,)).fetchone()[0]
+    print(f"differences across gaps of more than {anomaly.MAX_PAIR_DAYS:g} days,"
+          f" kept apart: {wide:,}")
     print(f"satellites seen to steer: {anomaly.update_steering(conn):,}")
     print(f"still together now: {approach.track(conn)}")
     for a in conn.execute(

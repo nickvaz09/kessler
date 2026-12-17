@@ -240,7 +240,10 @@
       for (const a of main) drawApproach(a);
     }
     const c = data.checked_7d;
-    $('ap-foot').innerHTML = `In the last 7 days Kessler checked <strong>${FMT.num(c.orbit_changes)}</strong> orbit changes by <strong>${FMT.num(c.satellites)}</strong> satellites.`;
+    const count = (n, word) => `<strong>${FMT.num(n)}</strong> ${word}${n === 1 ? '' : 's'}`;
+    $('ap-foot').innerHTML = c.orbit_changes
+      ? `In the last 7 days Kessler checked ${count(c.orbit_changes, 'orbit change')} by ${count(c.satellites, 'satellite')}.`
+      : 'Kessler has checked no orbit changes in the last 7 days. It needs orbit data from before and after a change, at most three days apart, so the count starts again after a pause.';
   }
 
   async function drawApproach(a) {

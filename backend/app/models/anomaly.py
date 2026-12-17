@@ -38,6 +38,15 @@ Flag rules
                that trips both an SMA rule and the inclination rule yields
                two items (one per kind).
 
+Long gaps
+---------
+A pair more than MAX_PAIR_DAYS apart is not an orbit change. Over a longer gap
+drag, the Moon and the Sun move an orbit by more than these thresholds, so one
+burn can't be told from slow drift, and the change can't be given a date.
+The stored log keeps such a difference apart (its kind ends in "_gap"), only
+so that a statement in an old watch log can still be looked up. Nothing counts
+it: not the scan, not the steering rule, not the approach watch.
+
 Results are sorted by |delta| descending (km for the SMA kinds, degrees for
 the inclination kind - the contract's single ordering) and capped at 50.
 Element extraction is direct fixed-column TLE parsing (no SGP4 needed);
@@ -51,6 +60,9 @@ MU_KM3_S2 = 398600.4418        # matches propagate.py / maneuver.py
 SMA_DELTA_KM = 0.5             # |dSMA| flag threshold [km]
 INC_DELTA_DEG = 0.01           # |dinc| flag threshold [deg]
 DRAG_TOLERANCE_FACTOR = 2.0    # drops within this multiple of drag pass
+MAX_PAIR_DAYS = 3.0            # a wider gap can't tell one burn from slow drift
+DATED_KINDS = ("sma_raise", "sma_drop", "inclination")
+UNDATED = "_gap"               # ends the kind of a difference across a wider gap
 MAX_RESULTS = 50               # contract cap
 
 ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
@@ -100,12 +112,15 @@ def _sort_magnitude(item: dict) -> float:
     return abs(item["delta_sma_km"])
 
 
-def find_maneuvers(conn, cutoff: str, known_by: str | None = None) -> list[dict]:
+def find_maneuvers(conn, cutoff: str, known_by: str | None = None,
+                   undated: bool = False) -> list[dict]:
     """Every maneuver signature between successive element sets newer than
-    `cutoff` (ISO epoch), unsorted and uncapped.
+    `cutoff` (ISO epoch) and at most MAX_PAIR_DAYS apart, unsorted and uncapped.
 
     known_by: use only element sets Kessler had already downloaded at that
-    time (ingested_at), so a replay of the past can't see the future."""
+    time (ingested_at), so a replay of the past can't see the future.
+    undated: also return the differences across wider gaps, their kind ending
+    in UNDATED."""
     sql, params = _TLES_IN_WINDOW_SQL, [cutoff]
     if known_by is not None:
         sql = sql.replace("WHERE t.epoch >= ?",
@@ -125,8 +140,11 @@ def find_maneuvers(conn, cutoff: str, known_by: str | None = None) -> list[dict]
                row["epoch"])
         if prev is not None and prev[0] == cur[0]:
             dt_days = (epoch_dt - prev[1]).total_seconds() / 86400.0
-            if dt_days > 0.0:
+            if 0.0 < dt_days <= MAX_PAIR_DAYS:
                 items.extend(_pair_items(row, prev, cur, dt_days))
+            elif undated and dt_days > MAX_PAIR_DAYS:
+                items.extend({**it, "kind": it["kind"] + UNDATED}
+                             for it in _pair_items(row, prev, cur, dt_days))
         prev = cur
     return items
 
@@ -183,21 +201,28 @@ def steering_applies(line1: str, line2: str) -> bool:
 
 
 def record_maneuvers(conn, since_hours: float = 72, now: datetime | None = None) -> int:
-    """Store the window's maneuver signatures; returns how many were new.
-    The first call on a database goes through all its history."""
+    """Store the maneuver signatures whose newer element set is from the last
+    `since_hours`; returns how many orbit changes were new. The first call on
+    a database goes through all its history, and keeps the differences across
+    wider gaps too (see the module docstring)."""
     now = now or datetime.now(timezone.utc)
-    cutoff = (now - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
-    if conn.execute("SELECT 1 FROM maneuvers LIMIT 1").fetchone() is None:
-        cutoff = ""
+    since = (now - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
+    cutoff = (now - timedelta(hours=float(since_hours), days=MAX_PAIR_DAYS)
+              ).strftime(ISO_FMT)    # the older set of a pair can be this old
+    history = conn.execute("SELECT 1 FROM maneuvers LIMIT 1").fetchone() is None
+    if history:
+        since = cutoff = ""
     found_at = now.strftime(ISO_FMT)
     new = 0
-    for it in find_maneuvers(conn, cutoff):
+    for it in find_maneuvers(conn, cutoff, undated=history):
+        if it["to_epoch"] < since:
+            continue
         cur = conn.execute(
             "INSERT OR IGNORE INTO maneuvers (satellite_id, from_epoch, to_epoch,"
             " kind, delta_sma_km, delta_inc_deg, found_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (it["satellite_id"], it["from_epoch"], it["to_epoch"], it["kind"],
              it["delta_sma_km"], it["delta_inc_deg"], found_at))
-        new += 1 if cur.rowcount > 0 else 0
+        new += 1 if cur.rowcount > 0 and it["kind"] in DATED_KINDS else 0
     conn.commit()
     return new
 
@@ -212,7 +237,7 @@ def steering(conn, satellite_ids=None, now: datetime | None = None) -> dict[int,
     sid, recent = None, []              # this satellite's changes inside the window
     for r in conn.execute(
             "SELECT DISTINCT satellite_id, to_epoch FROM maneuvers"
-            " WHERE to_epoch <= ? AND kind <> 'inclination'"
+            " WHERE to_epoch <= ? AND kind IN ('sma_raise', 'sma_drop')"
             " ORDER BY satellite_id, to_epoch", (until,)):
         if r["satellite_id"] != sid:
             sid, recent = r["satellite_id"], []

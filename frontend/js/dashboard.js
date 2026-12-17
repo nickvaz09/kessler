@@ -2023,7 +2023,7 @@
           `<strong>${KWatch.approachTitle(a)}</strong>` +
           `<span>There since ${FMT.esc(KWatch.dayOf(a.maneuver_at || a.detected_at))} · nearest so far ${FMT.esc(KWatch.kmText(a.closest_km))}</span></a>`).join('')
       : '<p class="sheet-note">No satellite has moved in next to another operator’s.</p>') +
-      `<p class="sheet-small">${FMT.num(checked.orbit_changes)} orbit changes checked in the last 7 days</p>`;
+      `<p class="sheet-small">${FMT.num(checked.orbit_changes)} orbit change${checked.orbit_changes === 1 ? '' : 's'} checked in the last 7 days</p>`;
     els.approachPanel.hidden = false;
     els.statApproach.hidden = !open.length;
     if (open.length) {

@@ -14,7 +14,11 @@ true for `+ P B S X`, false for `- D`, and `None` for `?` or no code.
 
 `backend/app/models/anomaly.py` records every orbit change it finds in the
 `maneuvers` table (`satellite_id, from_epoch, to_epoch, kind, delta_sma_km,
-delta_inc_deg, found_at`). A satellite **steers** when it changed its own height at
+delta_inc_deg, found_at`). Two element sets more than three days apart don't make
+an orbit change (`MAX_PAIR_DAYS`): over a longer gap one burn can't be told from slow
+drift. `scripts/backfill_approaches.py` builds the table again from the history. It
+keeps the differences across wider gaps under a `kind` that ends in `_gap`, which
+nothing counts. They are there so that a statement in an old log can be looked up. A satellite **steers** when it changed its own height at
 least twice within 30 days in a low, near-circular orbit above 350 km. The time of
 the latest such change is kept in `satellites.steers_at`.
 
@@ -108,6 +112,9 @@ GET /approaches/cases/{slug}
    lead: {first_alert_at, first_days, alongside_at, alongside_days}, element_sets,
    source, rule}
 ```
+
+`checked_7d` counts what the rule looked at (`approach.judged`): orbit changes by
+payloads in low orbit, one for each satellite and element set.
 
 A case is a stored orbit history (`backend/app/scenarios/approaches/<slug>.json`, fetched
 with `scripts/fetch_approach_cases.py`) replayed with the live rule, using at each
