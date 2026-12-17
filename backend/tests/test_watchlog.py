@@ -201,7 +201,7 @@ def test_watch_pass_runs_loop_and_inserts_row(seeded_db):
         entry = service.watch_pass(conn, client=fake)
         assert entry is not None
         assert set(entry) == {"id", "created_at", "model", "summary_md",
-                              "spoken"}
+                              "spoken", "meta_json"}
         assert entry["model"] == "claude-opus-5-5"
         assert entry["summary_md"] == WATCH_ENTRY["summary_md"]
         assert entry["spoken"] == WATCH_ENTRY["spoken"]

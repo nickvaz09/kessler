@@ -15,8 +15,9 @@ per-request context (page/url/selection + a one-line live status snapshot) is
 rendered into the FINAL user message envelope, never the system prompt.
 
 watch_pass(conn, client=None) is the headless change-of-watch pass: the
-same loop against read-only DATA tools only, strict-JSON structured output
-inserted into the watchlog table - it returns None instead of raising, so a
+same loop against read-only DATA tools only, strict-JSON structured output,
+checked statement by statement against the database and corrected before it is
+inserted into the watchlog table. It returns None instead of raising, so a
 failed pass never breaks the scheduled-refresh caller.
 """
 import json
@@ -28,7 +29,7 @@ from fastapi import HTTPException
 
 from backend.app import db
 from backend.app.api import status as status_api
-from backend.app.assistant import prompt, tools
+from backend.app.assistant import factcheck, prompt, tools
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "high"
@@ -392,7 +393,8 @@ WATCH_DEFAULT_EFFORT = "low"
 # out of reach entirely. Filtered from TOOLS so order stays deterministic.
 WATCH_TOOL_NAMES = (
     "get_status", "list_conjunctions", "get_conjunction", "get_object",
-    "search_objects", "get_risk", "get_changes", "get_anomalies",
+    "search_objects", "get_risk", "get_changes", "get_approaches",
+    "get_anomalies",
 )
 WATCH_TOOLS = [t for t in tools.TOOLS if t["name"] in WATCH_TOOL_NAMES]
 
@@ -402,15 +404,24 @@ WATCH_TOOLS = [t for t in tools.TOOLS if t["name"] in WATCH_TOOL_NAMES]
 # watch pass uses a filtered tool list.)
 WATCH_SYSTEM_ADDENDUM = (
     "You are writing the change-of-watch log entry for the incoming shift. "
-    "Review the live picture with your tools before writing — get_status, "
-    "get_changes for what moved since the last run, the top active "
-    "conjunctions via list_conjunctions, and get_anomalies — then reply "
-    "with ONLY the JSON object. summary_md: at most 1500 characters of "
-    "terse watch-officer markdown bullets — lead with critical/elevated "
-    "events, then changes since the last run, then anomalies; cite "
-    "model_version for any risk figure. spoken: at most 450 characters of "
-    "plain sentences for text-to-speech — no markdown, no shorthand that "
-    "reads badly aloud."
+    "Review the live picture with your tools before writing: get_status, "
+    "get_approaches, list_conjunctions with risk=critical and who=someone, "
+    "then risk=critical for the rest, get_changes and get_anomalies. Then "
+    "reply with ONLY the JSON object.\n"
+    "summary_md: at most 1500 characters of terse watch-officer markdown "
+    "bullets, in this order: (1) open approach alerts; (2) critical events "
+    "where someone can act, saying who; (3) one line on the critical events "
+    "nobody can act on; (4) changes since the last run; (5) orbit changes "
+    "worth a look. If nothing needs a person, say so in the first bullet. "
+    "Cite model_version for any risk figure.\n"
+    "spoken: at most 450 characters of plain sentences for text-to-speech: "
+    "no markdown, no shorthand that reads badly aloud.\n"
+    "A program checks every figure and status word in your entry against the "
+    "database, so write them in a form it can find: an event as #id then its "
+    "two objects (#5417 COSMOS 970 DEB / CZ-4C R/B), an approach as approach "
+    "A7, times as MM-DD HH:MMZ, probabilities as 2.9e-3, distances in m or "
+    "km. Copy figures from the tool results; do not round, estimate or "
+    "recount them."
 )
 WATCH_USER_MESSAGE = "Write the change-of-watch log entry for this shift."
 
@@ -463,14 +474,104 @@ def _parse_watch_entry(text: str) -> tuple[str, str]:
     return summary_md, spoken[:600]
 
 
-def watch_pass(conn, client=None) -> dict | None:
-    """one headless change-of-watch pass, inserted into watchlog.
+# A wrong statement goes back to the model with the database's value, this many
+# times at most; what is still wrong after that is saved and marked as wrong.
+FACTCHECK_ROUNDS = 2
+FACTCHECK_MESSAGE = (
+    "A program checked your entry against the database. These statements are "
+    "wrong:\n{problems}\nCorrect each one with the database's value, or drop "
+    "it. Change nothing else. Reply with ONLY the JSON object."
+)
 
-    Returns the inserted entry ({id, created_at, model, summary_md, spoken})
-    or None on any failure - no credentials, Claude API errors, refusal,
-    iteration cap, malformed output. Never raises: the scheduled-refresh
-    caller (and the /watchlog/run endpoint) must survive a failed pass.
-    Iteration cap 6; effort KESSLER_AI_EFFORT or 'low'.
+
+def _write_entry(client, base_request: dict, loop_messages: list,
+                 runtime) -> tuple[str, int]:
+    """Run the tool loop until the model writes its entry: (text, API calls).
+    `loop_messages` grows with the conversation, so it can be continued."""
+    for calls in range(1, WATCH_MAX_ITERATIONS + 1):
+        response = _create_message(
+            client, {**base_request, "messages": list(loop_messages)})
+        stop = getattr(response, "stop_reason", None)
+        if stop == "refusal":
+            raise ValueError("the model refused the watch pass")
+        loop_messages.append({"role": "assistant", "content": response.content})
+        if stop == "pause_turn":
+            continue
+        if stop != "tool_use":
+            return _text_of(response), calls
+        # Same loop mechanics as chat: run every tool_use block, return all
+        # results in one user message.
+        results = []
+        for block in response.content:
+            if getattr(block, "type", None) != "tool_use":
+                continue
+            content, is_error = runtime.execute(block.name, block.input or {})
+            result = {"type": "tool_result", "tool_use_id": block.id,
+                      "content": content}
+            if is_error:
+                result["is_error"] = True
+            results.append(result)
+        loop_messages.append({"role": "user", "content": results})
+    raise ValueError(f"iteration cap ({WATCH_MAX_ITERATIONS}) reached without "
+                     "a log entry")
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _checked_entry(conn, client, base_request, loop_messages, runtime,
+                   started_at: str, entry: tuple[str, str]):
+    """Fact-check an entry and let the model correct it: (entry, check, calls).
+    check is None when the checker itself fails: the log is still saved, and
+    the pages show it as unchecked."""
+    calls = 0
+    try:
+        weather = status_api.get_status(conn).get("space_weather")
+
+        def run(e):
+            facts = factcheck.Facts(conn, started_at, _now_iso(), weather)
+            return factcheck.check(facts, *e)
+
+        result = first = run(entry)
+        rounds = 0
+        while result["wrong"] and rounds < FACTCHECK_ROUNDS:
+            rounds += 1
+            loop_messages.append({"role": "user", "content": FACTCHECK_MESSAGE.format(
+                problems="\n".join(f"- {p}" for p in factcheck.problems(result)))})
+            try:
+                text, used = _write_entry(client, base_request, loop_messages, runtime)
+                calls += used
+                fixed = _parse_watch_entry(text)
+            except (HTTPException, ValueError) as exc:
+                print(f"[watch] correction failed: {exc}", file=sys.stderr)
+                break                       # keep the entry as it was, marked
+            again = run(fixed)
+            if again["wrong"] <= result["wrong"]:
+                entry, result = fixed, again
+        still = {(c["text"], c["fact"]) for key in ("claims", "spoken_claims")
+                 for c in result[key] if not c["ok"]}
+        result["rounds"] = rounds
+        result["corrected"] = [
+            {"text": c["text"], "kind": c["kind"], "fact": c["fact"]}
+            for key in ("claims", "spoken_claims") for c in first[key]
+            if not c["ok"] and (c["text"], c["fact"]) not in still]
+        return entry, result, calls
+    except Exception as exc:
+        print(f"[watch] fact-check failed: {type(exc).__name__}: {exc}",
+              file=sys.stderr)
+        return entry, None, calls
+
+
+def watch_pass(conn, client=None) -> dict | None:
+    """One headless change-of-watch pass: the model writes the entry, a program
+    checks it (assistant/factcheck.py), the model corrects it, and it is saved.
+
+    Returns the inserted entry ({id, created_at, model, summary_md, spoken,
+    meta_json}) or None on any failure - no credentials, Claude API errors,
+    refusal, iteration cap, malformed output. Never raises: the
+    scheduled-refresh caller (and the /watchlog/run endpoint) must survive a
+    failed pass. Iteration cap 6 per draft; effort KESSLER_AI_EFFORT or 'low'.
     """
     model = os.environ.get("KESSLER_AI_MODEL", DEFAULT_MODEL)
     effort = os.environ.get("KESSLER_AI_EFFORT", WATCH_DEFAULT_EFFORT)
@@ -480,64 +581,19 @@ def watch_pass(conn, client=None) -> dict | None:
         runtime = tools.ToolRuntime(conn)
         loop_messages = [{"role": "user", "content": WATCH_USER_MESSAGE}]
         base_request = _watch_request(model, effort)
+        started_at = _now_iso()
+        text, calls = _write_entry(client, base_request, loop_messages, runtime)
+        entry, check, more = _checked_entry(
+            conn, client, base_request, loop_messages, runtime, started_at,
+            _parse_watch_entry(text))
 
-        entry_text = None
-        rounds = 0
-        for _ in range(WATCH_MAX_ITERATIONS):
-            response = _create_message(
-                client, {**base_request, "messages": loop_messages}
-            )
-            rounds += 1
-            stop = getattr(response, "stop_reason", None)
-
-            if stop == "tool_use":
-                # Same loop mechanics as chat: run every tool_use block,
-                # return all results in one user message.
-                loop_messages.append(
-                    {"role": "assistant", "content": response.content}
-                )
-                results = []
-                for block in response.content:
-                    if getattr(block, "type", None) != "tool_use":
-                        continue
-                    content, is_error = runtime.execute(
-                        block.name, block.input or {}
-                    )
-                    result = {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": content,
-                    }
-                    if is_error:
-                        result["is_error"] = True
-                    results.append(result)
-                loop_messages.append({"role": "user", "content": results})
-                continue
-
-            if stop == "pause_turn":
-                loop_messages.append(
-                    {"role": "assistant", "content": response.content}
-                )
-                continue
-
-            if stop == "refusal":
-                raise ValueError("the model refused the watch pass")
-            entry_text = _text_of(response)
-            break
-
-        if entry_text is None:
-            raise ValueError(
-                f"iteration cap ({WATCH_MAX_ITERATIONS}) reached without "
-                "a log entry"
-            )
-        summary_md, spoken = _parse_watch_entry(entry_text)
-
-        created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        summary_md, spoken = entry
+        created_at = _now_iso()
+        meta = json.dumps({"effort": effort, "rounds": calls + more, "check": check})
         cursor = conn.execute(
             "INSERT INTO watchlog (created_at, model, summary_md, spoken,"
             " meta_json) VALUES (?, ?, ?, ?, ?)",
-            (created_at, model, summary_md, spoken,
-             json.dumps({"effort": effort, "rounds": rounds})),
+            (created_at, model, summary_md, spoken, meta),
         )
         conn.commit()
         return {
@@ -546,6 +602,7 @@ def watch_pass(conn, client=None) -> dict | None:
             "model": model,
             "summary_md": summary_md,
             "spoken": spoken,
+            "meta_json": meta,
         }
     except Exception as exc:  # contract: a failed pass never breaks the caller
         print(f"[watch] pass failed: {type(exc).__name__}: {exc}",

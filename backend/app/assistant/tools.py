@@ -97,7 +97,12 @@ TOOLS = [
             "TCA. Call this when the user asks about upcoming or close "
             "approaches, the riskiest events, alerts, or anything plural "
             "about conjunctions. Prefer status/risk/search filters over "
-            "fetching everything."
+            "fetching everything. Each item's `who` says who can act: 'steer' "
+            "(a working satellite seen to change its own orbit), 'operator' (a "
+            "working satellite not seen to steer) or 'nobody'. Each object "
+            "carries `works`, `status` and `owner`; object_type PAYLOAD only "
+            "means it was launched as a satellite, and most payloads in orbit "
+            "are dead."
         ),
         "input_schema": {
             "type": "object",
@@ -112,6 +117,14 @@ TOOLS = [
                     "type": "string",
                     "enum": ["critical", "elevated", "nominal"],
                     "description": "Only events at this risk level.",
+                },
+                "who": {
+                    "type": "string",
+                    "enum": ["someone", "nobody"],
+                    "description": "'someone': at least one of the two objects "
+                                   "is a working satellite, so an operator can "
+                                   "act. 'nobody': debris, rocket bodies and "
+                                   "dead satellites only.",
                 },
                 "search": {
                     "type": "string",
@@ -265,6 +278,33 @@ TOOLS = [
         "input_schema": {
             "type": "object",
             "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_approaches",
+        "description": (
+            "Approach alerts: a satellite that changed its orbit to move in on "
+            "another operator's satellite. kind 'alongside': height, orbital "
+            "plane and position along the orbit all match, so the two now fly "
+            "near each other. kind 'plane': it turned into the other's plane at "
+            "nearly its height, the step that comes first and can come months "
+            "earlier. expected=true is traffic to a space station. Call this "
+            "when the user asks who is approaching, following, shadowing or "
+            "inspecting a satellite, and for every watch log. Pass id for one "
+            "alert's daily distances and burns. An approach is not a collision "
+            "warning and says nothing about intent: say what moved, never why."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "description": "One alert in detail (the number in its ref, "
+                                   "e.g. 7 for A7).",
+                },
+            },
             "required": [],
             "additionalProperties": False,
         },
@@ -971,6 +1011,11 @@ def _tool_list_conjunctions(rt, args):
                     return True
             return False
         items = [i for i in items if matches(i)]
+    who = args.get("who")
+    if who not in (None, "someone", "nobody"):
+        raise ToolError("who must be one of someone|nobody")
+    if who:
+        items = [i for i in items if (i["who"] == "nobody") == (who == "nobody")]
     items.sort(key=conjunctions_api.sort_key)
     limit = _clamped_limit(args, default=20, cap=50)
     return {"count": len(items), "items": items[:limit]}
@@ -982,6 +1027,9 @@ def _tool_get_conjunction(rt, args):
         return conjunctions_api.get_conjunction(cid, rt.conn)
     except HTTPException as exc:
         raise ToolError(str(exc.detail))
+
+
+_OBJECT_EVENTS_CAP = 40
 
 
 def _tool_get_object(rt, args):
@@ -1002,7 +1050,9 @@ def _tool_get_object(rt, args):
     )
     conj.sort(key=lambda i: (0 if i["status"] == "active" else 1,
                              *conjunctions_api.sort_key(i)))
-    item["conjunctions"] = conj
+    # busy debris has over a thousand: the riskiest are enough for an answer
+    item["conjunction_count"] = len(conj)
+    item["conjunctions"] = conj[:_OBJECT_EVENTS_CAP]
     return item
 
 
@@ -1294,6 +1344,25 @@ def _tool_plan_avoidance(rt, args):
     out["fuel_context"] = ("propellant_g_per_100kg assumes Isp 220 s "
                            "(hydrazine class) and a 100 kg spacecraft")
     return out
+
+
+def _tool_get_approaches(rt, args):
+    from backend.app.api import approaches as api
+    one = _optional_int(args, "id")
+    if one is None:
+        out = api.list_approaches(limit=20, conn=rt.conn)
+        return {"open": out["open"], "count": out["count"], "rule": out["rule"],
+                "checked_last_7_days": out["checked_7d"],
+                "items": [{"ref": f"A{i['id']}", **i} for i in out["items"]]}
+    try:
+        item = api.get_approach(one, rt.conn)
+    except HTTPException as exc:
+        raise ToolError(str(exc.detail))
+    by_day: dict[str, float] = {}
+    for at, km in item.pop("history"):
+        by_day[at[:10]] = min(km, by_day.get(at[:10], km))
+    return {"ref": f"A{one}", **item,
+            "closest_km_by_day": [[d, round(km, 1)] for d, km in by_day.items()]}
 
 
 def _tool_get_anomalies(rt, args):
@@ -1645,6 +1714,7 @@ def _tool_get_space_weather(rt, args):
 _HANDLERS = {
     "get_status": _tool_get_status,
     "get_space_weather": _tool_get_space_weather,
+    "get_approaches": _tool_get_approaches,
     "get_anomalies": _tool_get_anomalies,
     "optimize_maneuver": _tool_optimize_maneuver,
     "plan_avoidance": _tool_plan_avoidance,

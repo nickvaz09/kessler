@@ -1,0 +1,264 @@
+"""The fact-checker for AI watch logs: a correct log passes, every kind of wrong
+statement is caught, ordinary phrasing isn't, and the watch pass makes the model
+fix what it got wrong. Hermetic: temp DB, fake Claude client."""
+import json
+import types
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from backend.app import config, db
+from backend.app.assistant import factcheck, service
+
+ISO = "%Y-%m-%dT%H:%M:%SZ"
+NOW = datetime(2026, 10, 24, 15, 0, 0, tzinfo=timezone.utc)
+WEATHER = {"kp": 2.0, "kp_forecast_max": 3.33}
+
+
+def iso(hours: float, base: datetime = NOW) -> str:
+    return (base + timedelta(hours=hours)).strftime(ISO)
+
+
+def seed(conn, now: datetime = NOW):
+    """Two refreshes an hour apart; four events, one approach, two orbit changes."""
+    def t(hours):
+        return iso(hours, now)
+
+    conn.executemany(
+        "INSERT INTO satellites (id, norad_id, name, object_type, last_updated,"
+        " ops_status, owner, steers_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [(1, 9001, "COSMOS 970 DEB", "DEBRIS", t(0), None, "CIS", None),
+         (2, 9002, "CZ-4C R/B", "ROCKET BODY", t(0), None, "PRC", None),
+         (3, 9003, "ORBCOMM FM 3", "PAYLOAD", t(0), "-", "US", None),
+         (4, 9004, "FENGYUN 1C DEB", "DEBRIS", t(0), None, "PRC", None),
+         (5, 9005, "SENTINEL-6A", "PAYLOAD", t(0), "+", "ESA", t(-30)),
+         (6, 9006, "QIANFAN-205", "PAYLOAD", t(0), "+", "PRC", None),
+         (7, 9007, "ICEYE-X36", "PAYLOAD", t(0), "+", "US", None),
+         (8, 9008, "COSMOS 2612", "PAYLOAD", t(0), "+", "CIS", t(-20)),
+         (9, 9009, "STARLINK-31069", "PAYLOAD", t(0), "+", "US", t(-9))])
+    events = [  # id, objects, tca, first seen, miss, speed, pc an hour ago, pc
+        (5417, 1, 2, 12.05, -30, 51.2, 9816.0, 7.2e-4, 2.9e-3),
+        (5418, 3, 4, 20.55, -30, 139.4, 13358.0, 4.8e-5, 4.8e-4),
+        (5419, 5, 1, 30.00, -0.5, 412.0, 14210.0, None, 1.3e-4),
+        (5420, 9, 4, 40.00, -30, 900.0, 11000.0, 2.4e-6, 9.6e-6)]
+    for eid, a, b, tca, seen, miss, speed, pc_before, pc_now in events:
+        conn.execute("INSERT INTO conjunctions (id, primary_object_id,"
+                     " secondary_object_id, time_of_closest_approach, first_seen_at,"
+                     " status) VALUES (?, ?, ?, ?, ?, 'active')", (eid, a, b, t(tca), t(seen)))
+        for at, scale, pc in ((-1.5, 2.0, pc_before), (-0.5, 1.0, pc_now)):
+            if at < seen:
+                continue
+            conn.execute("INSERT INTO cdm_messages (conjunction_id, message_time,"
+                         " miss_distance_m, relative_velocity_ms,"
+                         " probability_of_collision, source)"
+                         " VALUES (?, ?, ?, ?, ?, 'screening')",
+                         (eid, t(at), miss * scale, speed, pc))
+            conn.execute("INSERT INTO risk_predictions (conjunction_id,"
+                         " predicted_final_risk, prediction_time, model_version)"
+                         " VALUES (?, ?, ?, 'vigil-0.4')", (eid, pc, t(at)))
+    conn.executemany("INSERT INTO refresh_runs (id, started_at, finished_at, stats_json)"
+                     " VALUES (?, ?, ?, '{}')",
+                     [(618, t(-1.6), t(-1.4)), (619, t(-0.6), t(-0.4))])
+    conn.execute("INSERT INTO maneuvers (satellite_id, from_epoch, to_epoch, kind,"
+                 " delta_sma_km, delta_inc_deg, found_at) VALUES"
+                 " (6, ?, ?, 'sma_raise', 15.24, 0.001, ?)", (t(-12), t(-5), t(0)))
+    conn.execute(
+        "INSERT INTO approaches (id, mover_id, target_id, kind, maneuver_at, detected_at,"
+        " delta_sma_km, delta_inc_deg, dv_ms, before_json, after_json, latest_json,"
+        " closest_km, closest_at) VALUES (7, 8, 7, 'alongside', ?, ?, -47.8, -0.05, 27.1,"
+        " ?, ?, ?, 4.6, ?)",
+        (t(-20), t(-18), json.dumps({"plane_deg": 0.07, "height_km": 47.6, "along_km": 6221}),
+         json.dumps({"plane_deg": 0.05, "height_km": 0.21, "along_km": 485}),
+         json.dumps({"plane_deg": 0.05, "height_km": 0.3, "along_km": 92, "range_km": 92.4}),
+         t(-3)))
+    conn.commit()
+
+
+@pytest.fixture()
+def conn(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "facts.db")
+    c = db.get_conn()
+    db.init_db(c)
+    seed(c)
+    yield c
+    c.close()
+
+
+LOG = """\
+**CHANGE OF WATCH: run 619, model vigil-0.4**
+- Approach A7: COSMOS 2612 moved in beside ICEYE-X36 on 10-23 19:00Z, now 92 km apart, planes 0.05° apart.
+- 9 tracked objects. 4 active: **3 critical**, 1 elevated.
+- **Someone can act:**
+  - #5419 SENTINEL-6A / COSMOS 970 DEB: 412 m, 14,210 m/s, Pc 1.3e-4, TCA 10-25 21:00Z, 1 CDM. SENTINEL-6A can steer.
+- **Nobody can act:**
+  - #5417 COSMOS 970 DEB / CZ-4C R/B: 51 m, Pc 2.9e-3, TCA 10-25 03:03Z. Highest Pc.
+  - #5418 ORBCOMM FM 3 / FENGYUN 1C DEB: 139 m, down from 279 m, Pc 4.8e-4, TCA 10-25 11:33Z. Dead satellite.
+- Since run 618: 1 new critical, 1 level change, 0 resolved. #5420 STARLINK-31069 / FENGYUN 1C DEB stays elevated.
+- Orbit changes: QIANFAN-205 raised 15.2 km.
+- Space weather quiet, Kp 2.0, forecast max 3.33."""
+SPOKEN = ("Change of watch. Three critical and one elevated. Sentinel 6A passes debris at 412 "
+          "meters, at 21:00 UTC tomorrow. Cosmos 2612 is 92 kilometers from ICEYE-X36.")
+
+
+def facts(c):
+    return factcheck.Facts(c, iso(-0.3), iso(0), WEATHER)
+
+
+def test_a_correct_log_passes(conn):
+    result = factcheck.check(facts(conn), LOG, SPOKEN)
+    assert factcheck.problems(result) == []
+    assert result["checked"] >= 45 and result["unchecked"] == 0
+    for c in result["claims"]:                 # every claim points at its own words
+        assert LOG[c["start"]:c["end"]].strip() == c["text"].strip()
+    kinds = {c["kind"] for c in result["claims"]}
+    assert kinds >= {"event", "name", "miss", "speed", "pc", "tca", "cdms", "total",
+                     "status", "orbit", "approach", "weather", "run", "level"}
+
+
+@pytest.mark.parametrize("right, wrong, kind", [
+    ("#5417 COSMOS", "#5499 COSMOS", "event"),
+    ("CZ-4C R/B: 51 m", "CZ-4C R/B: 15 m", "miss"),
+    ("down from 279 m", "down from 297 m", "miss"),
+    ("14,210 m/s", "12,410 m/s", "speed"),
+    ("Pc 2.9e-3", "Pc 2.9e-4", "pc"),
+    ("TCA 10-25 03:03Z", "TCA 10-26 03:03Z", "tca"),
+    ("TCA 10-25 11:33Z", "TCA 11-25 11:33Z", "tca"),
+    ("1 CDM.", "6 CDMs.", "cdms"),
+    ("stays elevated", "is critical", "level"),
+    ("Dead satellite", "Active payload", "status"),
+    ("SENTINEL-6A can steer", "Nobody can steer", "status"),
+    ("**Someone can act:**", "**Nobody can act, for now:**", "status"),
+    ("**Nobody can act:**", "**Someone can act, perhaps:**", "status"),
+    ("1 level change,", "14 level changes,", "total"),
+    ("**3 critical**", "**5 critical**", "total"),
+    ("4 active:", "40 active:", "total"),
+    ("1 new critical", "60 new critical", "total"),
+    ("0 resolved", "12 resolved", "total"),
+    ("run 619", "run 616", "run"),
+    ("raised 15.2 km", "raised 51.2 km", "orbit"),
+    ("now 92 km apart", "now 9 km apart", "approach"),
+    ("on 10-23 19:00Z", "on 10-22 19:00Z", "approach"),
+    ("planes 0.05° apart", "planes 0.50° apart", "approach"),
+    ("Approach A7", "Approach A8", "approach"),
+    ("Kp 2.0,", "Kp 7.0,", "weather"),
+])
+def test_each_kind_of_wrong_statement_is_caught(conn, right, wrong, kind):
+    assert LOG.count(right) == 1
+    result = factcheck.check(facts(conn), LOG.replace(right, wrong), SPOKEN)
+    bad = [c for c in result["claims"] if not c["ok"]]
+    assert bad and {c["kind"] for c in bad} == {kind}, bad
+
+
+def test_wrong_names_are_caught(conn):
+    text = "- #5417 IRIDIUM 33 DEB / SL-16 R/B: 51 m, Pc 2.9e-3"
+    [bad] = [c for c in factcheck.check_summary(facts(conn), text) if not c.ok]
+    assert bad.kind == "name" and bad.fact == "COSMOS 970 DEB / CZ-4C R/B"
+
+
+@pytest.mark.parametrize("text", [
+    "#5418 ORBCOMM FM 3 / FENGYUN 1C DEB passes under 200 m before 12:00Z.",
+    "#5417 COSMOS 970 DEB / CZ-4C R/B: 51 m. Many other pairs sit near 900 m.",
+    "#5417 COSMOS 970 DEB / CZ-4C R/B: 51 m. Two elevated events resolved.",
+    "**COSMOS 970 DEB / CZ-4C R/B** (5417): 51 m, 9.8 km/s, TCA 10-25 03:03Z.",
+    "#5417 COSMOS 970 DEB and #5418 ORBCOMM FM 3: TCAs 03:03Z and 11:33Z.",
+    "#5418 ORBCOMM FM 3: 139.4 m, Pc 4.80e-4, just under the critical average.",
+    "OBJECT AV (9055) has 3 new elevated events against Starlink.",
+    "TISAT 1, OBJECT AD and POLYITAN 1 repeat. STARLINK 31069 moved up to critical.",
+    "QIANFAN-201/205/207 raised 15 to 19 km, now at 7,400 km.",
+    "QIANFAN-205 raised about 15 km; MMS 1 dropped 47 km.",
+])
+def test_ordinary_phrasing_is_not_called_wrong(conn, text):
+    assert [c for c in factcheck.check_summary(facts(conn), text) if not c.ok] == []
+
+
+@pytest.mark.parametrize("words, value", [
+    ("thirty-four", 34), ("one thousand three hundred ninety", 1390),
+    ("seven ninety-two", 792), ("eleven seventy-one", 1171),
+    ("eighteen thousand, eight hundred and twelve", 18812), ("sixty", 60),
+])
+def test_number_words(words, value):
+    assert factcheck._words_to_int(words) == value
+
+
+def test_spoken_numbers_and_round_figures(conn):
+    f = facts(conn)
+    f._totals = {**f.totals(), "critical": (34, 34), "active": (18812, 18812)}
+
+    def wrong(text):
+        return [c.text for c in factcheck.check_spoken(f, text, LOG) if not c.ok]
+
+    assert wrong("Thirty-four critical, eighteen thousand eight hundred active.") == []
+    assert wrong("Forty-three critical, eighteen thousand active.") == ["Forty-three"]
+    assert wrong("Probability 2.9 in a thousand, at 51 meters.") == []
+    assert wrong("Probability 9.2 in a thousand, at 15 meters.") == ["9.2 in a thousand", "15 meters"]
+    assert wrong("ORBCOMM FM 3, an active payload, passes at 139 meters.") == ["active payload"]
+
+
+# --- the watch pass corrects itself -----------------------------------------------
+
+class FakeClient:
+    """Answers with each scripted text in turn and records every request."""
+
+    def __init__(self, *texts):
+        self.texts, self.calls = list(texts), []
+        self.messages = self
+
+    def create(self, **request):
+        self.calls.append(request)
+        block = types.SimpleNamespace(type="text", text=self.texts.pop(0))
+        return types.SimpleNamespace(content=[block], stop_reason="end_turn")
+
+
+def entry(summary: str, spoken: str = "Three critical events.") -> str:
+    return json.dumps({"summary_md": summary, "spoken": spoken})
+
+
+@pytest.fixture()
+def live(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "live.db")
+    c = db.get_conn()
+    db.init_db(c)
+    seed(c, datetime.now(timezone.utc).replace(microsecond=0))
+    yield c
+    c.close()
+
+
+def saved_check(c) -> dict:
+    row = c.execute("SELECT meta_json FROM watchlog ORDER BY id DESC LIMIT 1").fetchone()
+    return json.loads(row["meta_json"])["check"]
+
+
+def test_wrong_statements_go_back_to_the_model(live):
+    client = FakeClient(
+        entry("- 3 critical.\n- #5418 ORBCOMM FM 3 / FENGYUN 1C DEB: 193 m. Active payload."),
+        entry("- 3 critical.\n- #5418 ORBCOMM FM 3 / FENGYUN 1C DEB: 139 m. Dead satellite."))
+    out = service.watch_pass(live, client=client)
+    assert "139 m" in out["summary_md"]
+    asked = client.calls[1]["messages"][-1]["content"]
+    assert '"193 m" is wrong' in asked and "miss distance 139 m" in asked
+    assert "ORBCOMM FM 3: not operational" in asked
+    check = saved_check(live)
+    assert check["wrong"] == 0 and check["rounds"] == 1
+    assert [c["text"] for c in check["corrected"]] == ["193 m", "Active payload"]
+
+
+def test_what_stays_wrong_is_marked(live):
+    bad = entry("- #5417 COSMOS 970 DEB / CZ-4C R/B: 15 m.")
+    client = FakeClient(bad, bad, bad)
+    assert service.watch_pass(live, client=client) is not None
+    assert len(client.calls) == 1 + service.FACTCHECK_ROUNDS
+    check = saved_check(live)
+    assert check["wrong"] == 1 and check["corrected"] == []
+
+
+def test_a_bad_correction_keeps_the_marked_entry(live):
+    client = FakeClient(entry("- #5417 COSMOS 970 DEB / CZ-4C R/B: 15 m."), "not json")
+    out = service.watch_pass(live, client=client)
+    assert "15 m" in out["summary_md"] and saved_check(live)["wrong"] == 1
+
+
+def test_a_broken_checker_never_loses_the_log(live, monkeypatch, capsys):
+    monkeypatch.setattr(factcheck, "check", lambda *a: 1 / 0)
+    out = service.watch_pass(live, client=FakeClient(entry("- All quiet.")))
+    assert out["summary_md"] == "- All quiet." and saved_check(live) is None
+    assert "fact-check failed" in capsys.readouterr().err

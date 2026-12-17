@@ -190,7 +190,7 @@ def test_end_turn_reply_and_request_shape(seeded_db):
     # frozen cached system prompt
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert "KESSLER AI" in call["system"][0]["text"]
-    assert len(call["tools"]) == 27  # + plan_avoidance; + get_space_weather
+    assert len(call["tools"]) == 28
     # volatile context in the FINAL user message envelope, not the system
     envelope = call["messages"][-1]["content"]
     assert envelope.startswith("<context>")
@@ -895,7 +895,7 @@ def test_stream_request_shape_and_high_effort_default(seeded_db):
     for banned in ("temperature", "top_p", "top_k"):
         assert banned not in call
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert len(call["tools"]) == 27  # + plan_avoidance; + get_space_weather
+    assert len(call["tools"]) == 28
     assert call["messages"][-1]["content"].startswith("<context>")
 
 
@@ -1109,7 +1109,7 @@ def test_v7_tool_schemas_and_prompt_mentions(seeded_db):
     from backend.app.assistant import tools as tools_mod
 
     names = [t["name"] for t in tools_mod.TOOLS]
-    assert len(names) == 27 and len(set(names)) == 27
+    assert len(names) == 28 and len(set(names)) == 28
     assert set(tools_mod._HANDLERS) == set(names)  # every tool executes
 
     [opt] = [t for t in tools_mod.TOOLS if t["name"] == "optimize_maneuver"]
