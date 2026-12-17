@@ -505,7 +505,7 @@
       return {
         ok: true, level: 'warn', tle,
         msg: `Readable, but this element set is from ${when} (${nf(Math.round(ageDays))} days old). ` +
-          'Old TLEs drift by kilometres, so Kessler will not give an all-clear from it. Paste a fresh one if you can.',
+          'Old TLEs drift by kilometers, so Kessler will not give an all-clear from it. Paste a fresh one if you can.',
       };
     }
     if (ageDays < -2) {

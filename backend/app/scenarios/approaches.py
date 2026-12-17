@@ -30,7 +30,7 @@ CASES = {
         "title": "Cosmos 2612 and ICEYE-X36",
         "summary": "A Russian military satellite matched the orbit of a commercial"
                    " radar satellite registered in the United States, then flew"
-                   " within a few kilometres of it for about two days.",
+                   " within a few kilometers of it for about two days.",
         "mover": 68762, "target": 59103,
         "satellites": {
             68762: ("COSMOS 2612", "CIS", "2026-083H"),
@@ -203,8 +203,8 @@ def replay_case(slug: str) -> dict:
         "distance": approach.in_bins(history, 24.0),
         "close_up": approach.in_bins(close_up, CLOSE_UP_BIN_H),
         "closest": {"km": round(closest_km, 2), "at": closest_at,
-                    "note": "Public orbit data is good to about a kilometre, so a"
-                            " distance under 1 km means \"under a kilometre\"."},
+                    "note": "Public orbit data is good to about a kilometer, so a"
+                            " distance under 1 km means \"under a kilometer\"."},
         "lead": {"first_alert_at": first, "first_days": lead_days(first),
                  "alongside_at": beside, "alongside_days": lead_days(beside)},
         "element_sets": {str(n): len(v) for n, v in elsets.items()},

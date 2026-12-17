@@ -65,7 +65,7 @@ SCREENING_COARSE_STEP_S = 60.0     # coarse propagation step
 SCREENING_THRESHOLD_KM = 15.0      # report close approaches under this range
 # The wider watch list reports closer passes only. With the position errors
 # assumed below, a pass needs to come under 0.6 km to turn critical, and public
-# data a day ahead is good to about a kilometre.
+# data a day ahead is good to about a kilometer.
 WATCHLIST_THRESHOLD_KM = 2.0
 # Screening splits across processes. Objects whose heights never come this
 # close (on top of the reporting distance) are skipped [km].

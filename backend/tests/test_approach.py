@@ -31,7 +31,7 @@ def test_cosmos_2612_case_warns_in_may_and_again_before_the_closest_pass():
         ("plane", "COSMOS 2612", "ICEYE-X36", "2026-05-16T19:56:29Z"),
         ("alongside", "COSMOS 2612", "ICEYE-X36", "2026-10-13T03:55:05Z"),
     ]
-    # the closest pass was early on October 18, under a kilometre
+    # the closest pass was early on October 18, under a kilometer
     assert case["closest"]["at"].startswith("2026-10-18")
     assert case["closest"]["km"] < 1.0
     assert 4 < case["lead"]["alongside_days"] < 6
@@ -100,7 +100,7 @@ def test_geometry_sign_is_positive_when_the_other_is_ahead():
 
 
 def test_advance_matches_sgp4_over_a_day():
-    """The quick J2 model stays within a few kilometres of SGP4 for a day."""
+    """The quick J2 model stays within a few kilometers of SGP4 for a day."""
     l1, l2 = make_tle(90001, 97.8, 100.0, 0.0005, 0.0, 10.0, 15.2, NOW)
     m1, m2 = make_tle(90002, 97.8, 100.0, 0.0005, 0.0, 12.0, 15.2, NOW)
     a, b = (np.array(approach.elements(x, y, NOW.timestamp()))

@@ -1,6 +1,6 @@
 """Approach watch: which satellite just moved in next to another operator's?
 
-Close-approach screening finds objects that cross paths at kilometres per
+Close-approach screening finds objects that cross paths at kilometers per
 second. It is blind to the opposite case: a satellite that matches another
 one's orbit and stays near it, to inspect it, shadow it or threaten it. The
 two barely move relative to each other, so there is no fast encounter to find.
@@ -32,7 +32,7 @@ ships at a space station are kept but marked `expected`.
 
 Limits
 ------
-Public element sets are good to about a kilometre and arrive a few times a day.
+Public element sets are good to about a kilometer and arrive a few times a day.
 The rule says where a satellite went, never why. An approach made of many burns
 too small to flag (under 0.5 km of height), or one that starts while data is
 missing for more than three days, would be missed.
