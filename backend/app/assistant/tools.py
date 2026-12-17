@@ -1779,6 +1779,18 @@ _HANDLERS = {
 }
 
 
+def _with_odds(value):
+    """Every event also carries its collision chance in plain words."""
+    if isinstance(value, list):
+        return [_with_odds(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    out = {k: _with_odds(v) for k, v in value.items()}
+    if "predicted_final_risk" in out and "pc_latest" in out:
+        out["odds"] = conjunctions_api.odds(conjunctions_api.effective_pc(out))
+    return out
+
+
 class ToolRuntime:
     """Per-request tool executor: DB access + ordered UI-action queue.
 
@@ -1804,4 +1816,4 @@ class ToolRuntime:
             return json.dumps({"error": str(exc)}), True
         except Exception as exc:  # tool bug/bad data - report, don't crash loop
             return json.dumps({"error": f"{type(exc).__name__}: {exc}"}), True
-        return json.dumps(result, default=str), False
+        return json.dumps(_with_odds(result), default=str), False

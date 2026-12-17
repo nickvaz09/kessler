@@ -54,6 +54,17 @@ class Claim:
 
 # --- the facts ---------------------------------------------------------------------
 
+def _when(iso: str) -> str:
+    """2026-10-25T21:00:04Z -> "25 Oct 21:00 UTC"."""
+    t = _dt(iso)
+    return f"{t.day} {t:%b %H:%M} UTC"
+
+
+def _chance(p: float | None) -> str:
+    from backend.app.api.conjunctions import odds
+    return f"collision chance {odds(p)} ({p:.1e})" if p else "no collision chance on record"
+
+
 def _dt(iso: str) -> datetime:
     return datetime.strptime(iso, ISO_FMT).replace(tzinfo=timezone.utc)
 
@@ -368,10 +379,13 @@ _SCALE = {"hundred": 1e2, "thousand": 1e3, "million": 1e6}
 
 
 def _one_in(m) -> tuple[float, float]:
-    """'1 in 2,500' -> (4e-4, tolerance for how the 2,500 was rounded)."""
+    """'1 in 2,500' -> (4e-4, tolerance for how the 2,500 was rounded). "1 in
+    20,000" is taken as two figures, "about 1 in 20,000" as one."""
     digits, scale = m[1].replace(",", ""), _SCALE.get((m[2] or "").lower(), 1.0)
     n = float(digits) * scale
     zeros = len(digits) - len(digits.rstrip("0")) if "." not in digits else 0
+    figures = 1 if _ABOUT.search(m.string[max(0, m.start() - 16):m.start()]) else 2
+    zeros = min(zeros, max(0, len(digits) - figures))
     return 1.0 / n, 0.5 * 10.0 ** zeros * scale / (n * n)
 
 
@@ -674,17 +688,33 @@ def _country_claims(seg: str, at: int, objects: list[dict]) -> list[Claim]:
     return out
 
 
+def _meant(seg: str, at: int, objects: list[dict], key: str) -> list[dict]:
+    """Which of the two the words at `at` are about: "X has been seen steering",
+    "X's operator can act; it has been seen steering". Nothing clear: both."""
+    def named(clause):
+        return sorted(((f[1], o) for o in objects if (f := _find_name(o["name"], clause))),
+                      key=lambda n: n[0])
+
+    clauses = re.split(r"[.;:]\s", seg[:at])
+    lead = clauses[-1]
+    last = named(lead)[-1:]
+    if key == "someone":
+        return [o for end, o in last if re.fullmatch(r"\**['’]s?\s+", lead[end:])] or objects
+    if key not in ("steer", "works", "dead"):
+        return objects
+    if not last and len(clauses) > 1 and re.match(r"\s*it\b", lead):
+        before = named(clauses[-2])
+        return [before[0][1]] if len(before) == 1 else objects
+    return [o for end, o in last if len(lead) - end <= 25] or objects
+
+
 def _status_claims(seg: str, at: int, objects: list[dict]) -> list[Claim]:
     out = _country_claims(seg, at, objects)
     for key in ("unseen", *(k for k in _SAYS if k != "unseen")):    # "none seen to steer" first
         for m in _SAYS[key].finditer(seg):
             if any(c.start < at + m.end() and at + m.start() < c.end for c in out):
                 continue
-            # "X has been seen steering" is about X, not about the other one
-            lead = re.split(r"[.;:]\s", seg[:m.start()])[-1][-60:]
-            named = [(f[1], o) for o in objects if (f := _find_name(o["name"], lead))]
-            of = [max(named, key=lambda n: n[0])[1]] if key in ("steer", "works", "dead") and any(
-                len(lead) - end <= 25 for end, _ in named) else objects
+            of = _meant(seg, m.start(), objects, key)
             out.append(Claim("status", m.group(0), at + m.start(), at + m.end(), _TRUE_OF[key](of),
                              "; ".join(f"{o['name']}: {_describe(o)}" for o in of)))
     return out
@@ -828,10 +858,10 @@ def _event_claims(facts: Facts, text: str, a: int, b: int, ids: list[int]) -> li
         out.append(Claim("pc", seg[x:y], a + x, a + y,
                          held(x, y, value, tol, [p for e in group for p in e["pcs"]],
                               [p for e in group for p in e["every_pc"]]),
-                         f"collision probability {ev['latest_pc'] or 0.0:.2e}"))
+                         _chance(ev["latest_pc"])))
     for m, day, sod in _times(seg):
         add("tca", m, _time_matches(day, sod, [_dt(e["tca"]) for e in group]),
-            f"closest approach {ev['tca']}")
+            f"closest approach {_when(ev['tca'])}")
     # "elevated" is this event's level; "elevated events" and "just under critical" are not
     words = [m for m in re.finditer(r"\b(critical|elevated|nominal)\b", seg, re.I)
              if not re.match(r"\s+(?:\w+\s+)?(?:events?|additions?|ones|threshold|cluster|pairs?|list)\b",
@@ -1145,7 +1175,7 @@ def _approach_claims(facts: Facts, at: int, line: str) -> list[Claim]:
                              (hit["latest"] or {}).get("next72_min_at")) if x]
     for m, day, sod in _times(line):
         out.append(Claim("approach", m.group(0), at + m.start(), at + m.end(),
-                         _time_matches(day, sod, when), f"orbit change {hit['maneuver_at']}"))
+                         _time_matches(day, sod, when), f"orbit change {_when(hit['maneuver_at'])}"))
     return out + _status_claims(line, at, pair)
 
 
@@ -1322,7 +1352,7 @@ def _listed_as(facts: Facts, text: str, at: int, event_id: int, claims: list[Cla
         over = re.search(r"\bresolved\b", clause) or re.match(r"\**\s+resolved\b", text[head.end:])
         wrong = None
         if over and ev["tca"] > facts.end:
-            wrong = f"not resolved: closest approach {ev['tca']}"
+            wrong = f"not resolved: closest approach {_when(ev['tca'])}"
         elif over and re.search(r"\bcritical", clause) and "critical" not in ev["levels"]:
             wrong = "resolved, but it was never critical"
         elif re.search(r"\b(?:dropped|downgraded|de-escalated)\b", clause) and not over \
@@ -1501,7 +1531,7 @@ def check_spoken(facts: Facts, text: str, summary: str) -> list[Claim]:
                 "pc", part[x:y], at + x, at + y,
                 held(x, y, value, tol, [p for e in about for p in e["pcs"]],
                      [p for e in about for p in e["every_pc"]]),
-                f"collision probability of event {label}"))
+                f"collision chance of event {label}"))
         when = [] if _HANDOVER.match(part) or (about is events and _HANDOVER.search(part)) else [
             _dt(e["tca"]) for e in about]
         when += own if about is events else []

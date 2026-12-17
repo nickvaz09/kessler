@@ -115,6 +115,65 @@ def test_a_correct_log_passes(conn):
                      "status", "orbit", "approach", "weather", "run", "level"}
 
 
+PLAIN = """\
+- **Approach A7:** COSMOS 2612 (Russia) is still in the same orbit as ICEYE-X36 (US), 92.4 km away. It got there on 23 Oct 19:00 UTC. This is not a collision warning.
+- **1 critical event someone can act on:**
+  - #5419 SENTINEL-6A / COSMOS 970 DEB: 412 m apart on 25 Oct 21:00 UTC, collision chance 1 in 7,700. SENTINEL-6A's operator can act; it has been seen steering.
+- **2 critical events nobody can act on.** The closest is #5417 COSMOS 970 DEB / CZ-4C R/B: 51 m apart on 25 Oct 03:03 UTC, collision chance 1 in 340.
+- **Since run 618:** 1 new event, 1 new critical, 1 level change, 0 resolved.
+- **Orbit changes in 48 h:** 1 orbit change on 1 satellite, seen in public orbits, not confirmed maneuvers. QIANFAN-205 was raised 15.2 km.
+- Risk levels come from vigil-0.4."""
+
+
+def test_a_correct_log_in_plain_words_passes(conn):
+    result = factcheck.check(facts(conn), PLAIN, SPOKEN)
+    assert factcheck.problems(result) == []
+    assert result["checked"] >= 35 and result["unchecked"] == 0
+
+
+@pytest.mark.parametrize("right, wrong, kind", [
+    ("412 m apart", "142 m apart", "miss"),
+    ("chance 1 in 7,700", "chance 1 in 770", "pc"),
+    ("chance 1 in 7,700", "chance 1 in 10,000", "pc"),
+    ("chance 1 in 340", "chance 1 in 3,400", "pc"),
+    ("25 Oct 21:00 UTC", "26 Oct 21:00 UTC", "tca"),
+    ("25 Oct 03:03 UTC", "25 Oct 03:33 UTC", "tca"),
+    ("23 Oct 19:00 UTC", "22 Oct 19:00 UTC", "approach"),
+    ("92.4 km away", "29.4 km away", "approach"),
+    ("(Russia)", "(China)", "status"),
+    ("SENTINEL-6A's operator can act", "COSMOS 970 DEB's operator can act", "status"),
+    ("SENTINEL-6A's operator can act; it", "COSMOS 970 DEB is debris; it", "status"),
+    ("**1 critical event someone", "**3 critical events someone", "total"),
+    ("**2 critical events nobody", "**12 critical events nobody", "total"),
+    ("raised 15.2 km", "lowered 15.2 km", "orbit"),
+    ("/ CZ-4C R/B: 51 m", "/ FENGYUN 1C DEB: 51 m", "name"),
+])
+def test_wrong_statements_in_plain_words_are_caught(conn, right, wrong, kind):
+    assert PLAIN.count(right) == 1
+    result = factcheck.check(facts(conn), PLAIN.replace(right, wrong), SPOKEN)
+    bad = [c for c in result["claims"] if not c["ok"]]
+    assert {c["kind"] for c in bad} == {kind}, bad
+
+
+def test_facts_are_shown_in_plain_words(conn):
+    claims = factcheck.check(facts(conn), PLAIN, SPOKEN)["claims"]
+    shown = {c["text"]: c["fact"] for c in claims}
+    assert shown["1 in 7,700"] == "collision chance 1 in 7,700 (1.3e-04)"
+    assert shown["25 Oct 21:00 UTC"] == "closest approach 25 Oct 21:00 UTC"
+    assert shown["23 Oct 19:00 UTC"] == "orbit change 23 Oct 19:00 UTC"
+
+
+def test_round_odds_allow_two_figures_unless_it_says_about():
+    """1 in 1,000 is right for 1 in 1,040 but not for 1 in 1,400."""
+    def right(text, n):
+        ((_, _, value, tol),) = factcheck._probabilities(text)
+        return abs(value - 1 / n) <= tol
+    assert right("a chance of 1 in 1,000", 1040)
+    assert not right("a chance of 1 in 1,000", 1400)
+    assert right("a chance of about 1 in 1,000", 1400)
+    assert right("1 in 20 thousand", 19800) and not right("1 in 20 thousand", 24000)
+
+
 @pytest.mark.parametrize("right, wrong, kind", [
     ("#5417 COSMOS", "#5499 COSMOS", "event"),
     ("#5417 COSMOS", "#05499 COSMOS", "event"),

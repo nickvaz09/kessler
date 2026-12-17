@@ -89,6 +89,19 @@ def risk_level_for(effective: float) -> str:
     return "nominal"
 
 
+def odds(p: float | None) -> str | None:
+    """A collision chance in the words the pages use: "1 in 4,300" (FMT.pcOdds)."""
+    if not p or p <= 0:
+        return None
+    if p >= 0.5:
+        return "better than even"
+    n = 1 / p
+    if n > 1e9:
+        return "less than 1 in a billion"
+    step = 10 ** max(0, math.floor(math.log10(n)) - 1)
+    return f"1 in {math.floor(n / step + 0.5) * step:,}"
+
+
 def effective_pc(item: dict) -> float:
     """predicted_final_risk if present, else pc_latest, else 0."""
     if item["predicted_final_risk"] is not None:

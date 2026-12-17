@@ -278,8 +278,8 @@ def test_watch_pass_request_shape_data_tools_only(seeded_db):
     assert call["system"][0]["text"] is service.prompt.SYSTEM_PROMPT
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
     addendum = call["system"][1]["text"]
-    assert addendum.startswith("You are writing the change-of-watch log entry")
-    assert "1500" in addendum and "450" in addendum
+    assert addendum.startswith("You are writing the watch log for the next shift")
+    assert "1800" in addendum and "450" in addendum
     # headless: one frozen user message, no volatile envelope
     assert call["messages"] == [
         {"role": "user", "content": service.WATCH_USER_MESSAGE}

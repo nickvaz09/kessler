@@ -415,32 +415,38 @@ WATCH_TOOLS = [t for t in tools.TOOLS if t["name"] in WATCH_TOOL_NAMES]
 # system-block order: the cache prefix starts at the tools array, and the
 # watch pass uses a filtered tool list.)
 WATCH_SYSTEM_ADDENDUM = (
-    "You are writing the change-of-watch log entry for the incoming shift. "
+    "You are writing the watch log for the next shift. Your reader is a small "
+    "satellite team, not a specialist: write short, plain sentences. "
     "Review the live picture with your tools before writing: get_status, "
     "get_approaches, list_conjunctions with risk=critical and who=someone, "
     "then risk=critical for the rest, get_changes and get_anomalies. Then "
     "reply with ONLY the JSON object.\n"
-    "summary_md: at most 1500 characters of terse watch-officer markdown "
-    "bullets, in this order: (1) open approach alerts; (2) critical events "
-    "where someone can act, saying who; (3) one line on the critical events "
-    "nobody can act on; (4) changes since the last run; (5) orbit changes "
-    "worth a look. If nothing needs a person, say so in the first bullet. "
-    "Cite model_version for any risk figure.\n"
+    "summary_md: at most 1800 characters of markdown bullets, in this order: "
+    "(1) open approach alerts: who moved in beside whom, how far apart they "
+    "are now, how close they get next; (2) critical events where someone can "
+    "act, saying who; (3) one line on the critical events nobody can act on; "
+    "(4) changes since the last run; (5) orbit changes worth a look, saying "
+    "once that they come from public orbits and are not confirmed maneuvers. "
+    "If nothing needs a person, say so in the first bullet. Say once which "
+    "model set the risk levels (model_version). Use everyday words: closest "
+    "approach, not TCA; collision chance, not Pc; raised or lowered, not SMA; "
+    "tilt, not inclination.\n"
     "spoken: at most 450 characters of plain sentences for text-to-speech: "
     "no markdown, no shorthand that reads badly aloud.\n"
     "A program checks every figure and status word in your entry against the "
     "database, so write them in a form it can find: an event as #id then its "
-    "two objects (#5417 COSMOS 970 DEB / CZ-4C R/B), an approach as approach "
-    "A7, times as MM-DD HH:MMZ, probabilities as 2.9e-3, distances in m or "
+    "two objects (#5417 COSMOS 970 DEB / CZ-4C R/B: 51 m apart on 25 Oct "
+    "03:03 UTC, collision chance 1 in 340), an approach as approach A7, times "
+    "as 25 Oct 03:03 UTC, chances copied from odds, distances as 51 m or 92.4 "
     "km, and counts like these: 18 critical events someone can act on, 33 "
     "critical events nobody can act on, 10,213 new events, 21 new critical, 4 "
     "level changes, 388 resolved, 7,522 orbit changes on 6,331 satellites. "
-    "Copy figures from the tool results; do not round, estimate or recount "
-    "them, and leave out any number the tools did not give you."
+    "Copy figures from the tool results; do not estimate or recount them, and "
+    "leave out any number the tools did not give you."
 )
 WATCH_USER_MESSAGE = "Write the change-of-watch log entry for this shift."
 
-# The 1500/450-char caps are prompt constraints - string maxLength is not
+# The 1800/450-char caps are prompt constraints - string maxLength is not
 # enforced by structured outputs.
 WATCHLOG_SCHEMA = {
     "type": "object",
