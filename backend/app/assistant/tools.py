@@ -1020,12 +1020,12 @@ def _tool_list_conjunctions(rt, args):
     # same split as GET /conjunctions: an 'active' row whose TCA has passed
     # since the last refresh counts as past, never as upcoming
     if status == "active":
-        where, params = conjunctions_api.ACTIVE_WHERE, (conjunctions_api.now_iso(),)
+        items = conjunctions_api.active_summaries(rt.conn)
     elif status == "past":
-        where, params = conjunctions_api.PAST_WHERE, (conjunctions_api.now_iso(),)
+        items = conjunctions_api.query_summaries(
+            rt.conn, conjunctions_api.PAST_WHERE, (conjunctions_api.now_iso(),))
     else:
-        where, params = "", ()
-    items = conjunctions_api.query_summaries(rt.conn, where, params)
+        items = conjunctions_api.query_summaries(rt.conn)
     if risk:
         items = [i for i in items if i["risk_level"] == risk]
     search = (args.get("search") or "").strip().lower()

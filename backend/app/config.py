@@ -79,6 +79,9 @@ SCREENING_MAX_TLE_AGE_DAYS = 14.0  # older orbit data can't place an object
 # modules, ejecta riding the same TLE state, formation flyers. Real screening
 # excludes them - a hazard needs an actual encounter velocity.
 SCREENING_MIN_REL_VEL_MS = 10.0
+# how long one copy of the active events may be shared between requests, as long
+# as no refresh writes in between (api/conjunctions.active_summaries); 0 = never
+ACTIVE_CACHE_S = float(os.environ.get("KESSLER_ACTIVE_CACHE_S") or 300)
 
 # --- Collision probability / covariance assumptions --------------------------
 # TLE-derived states carry no covariance. We assume a TLE-class positional

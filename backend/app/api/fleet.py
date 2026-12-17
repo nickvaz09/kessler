@@ -52,8 +52,7 @@ def _risk_codes(conn, now_iso: str) -> dict[int, int]:
     primary and the secondary side of every active event carry its risk.
     """
     codes: dict[int, int] = {}
-    for item in conjunctions_api.query_summaries(
-            conn, conjunctions_api.ACTIVE_WHERE, (now_iso,)):
+    for item in conjunctions_api.active_summaries(conn, now_iso):
         code = RISK_CODES[item["risk_level"]]
         for side in (item["primary"], item["secondary"]):
             norad_id = side["norad_id"]

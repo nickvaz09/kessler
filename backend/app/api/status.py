@@ -30,6 +30,23 @@ def _model_version(conn) -> str:
     return config.HEURISTIC_MODEL_VERSION
 
 
+_tables = {"key": None, "facts": (None, False)}
+
+
+def _table_facts(conn) -> tuple[str | None, bool]:
+    """(time of the last download, any demo messages?). Each reads a whole
+    table, so both are kept until a row is added."""
+    key = (str(config.DB_PATH), *(
+        conn.execute(f"SELECT MAX(id) FROM {table}").fetchone()[0]
+        for table in ("tle_history", "cdm_messages")))
+    if _tables["key"] != key or not config.ACTIVE_CACHE_S:
+        _tables.update(key=key, facts=(
+            conn.execute("SELECT MAX(ingested_at) FROM tle_history").fetchone()[0],
+            bool(conn.execute("SELECT EXISTS(SELECT 1 FROM cdm_messages"
+                              " WHERE source = 'demo')").fetchone()[0])))
+    return _tables["facts"]
+
+
 def _data_age_h(last_ingest_at: str | None) -> float | None:
     if not last_ingest_at:
         return None
@@ -62,19 +79,12 @@ def _space_weather(conn, active_items) -> dict | None:
 def get_status(conn=Depends(db.get_db)):
     catalog_size = conn.execute("SELECT COUNT(*) FROM satellites").fetchone()[0]
 
-    active_items = conjunctions_api.query_summaries(
-        conn, conjunctions_api.ACTIVE_WHERE, (conjunctions_api.now_iso(),))
+    active_items = conjunctions_api.active_summaries(conn)
     levels = [item["risk_level"] for item in active_items]
     critical_who = [item["who"] for item in active_items
                     if item["risk_level"] == "critical"]
 
-    last_ingest_at = conn.execute(
-        "SELECT MAX(ingested_at) FROM tle_history"
-    ).fetchone()[0]
-
-    has_demo = conn.execute(
-        "SELECT EXISTS(SELECT 1 FROM cdm_messages WHERE source = 'demo')"
-    ).fetchone()[0]
+    last_ingest_at, has_demo = _table_facts(conn)
 
     # Most recent refresh_runs row - running or finished; null before any run.
     last_run_id = conn.execute(
@@ -109,7 +119,7 @@ def get_status(conn=Depends(db.get_db)):
         or last_ingest_at is None,
         "model_version": _model_version(conn),
         "window_hours": config.SCREENING_WINDOW_HOURS,
-        "has_demo_data": bool(has_demo),
+        "has_demo_data": has_demo,
         "auto_refresh_interval_h": config.refresh_interval_h(),
         "last_run_id": last_run_id,
         "last_run_error": last_run_error,

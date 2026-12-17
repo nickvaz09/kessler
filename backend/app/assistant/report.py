@@ -299,7 +299,7 @@ def _overview_data(conn) -> tuple[str, str]:
         ("MODEL VERSION", _e(s["model_version"])),
         ("SCREENING WINDOW (H)", str(s["window_hours"])),
     ])
-    top = conjunctions_api.query_summaries(conn, "c.status = 'active'")
+    top = conjunctions_api.active_summaries(conn)
     top.sort(key=conjunctions_api.sort_key)
     top = top[:10]
     if top:

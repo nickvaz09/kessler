@@ -6,6 +6,8 @@ counting). GET /conjunctions/{id}/ephemeris serves the Encounter Simulator's
 TCA-centered 1 s grid. Shapes are authoritative in docs/CONTRACTS.md.
 """
 import math
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -193,6 +195,40 @@ def query_summaries(conn, where: str = "", params=()) -> list[dict]:
     return items
 
 
+# --- the active events ------------------------------------------------------------
+# Every page, poll and globe frame needs the same few thousand active events,
+# and reading them is most of the work of a request. They only change when
+# something writes, so one copy is kept per state of the data.
+
+_active = {"key": None, "at": 0.0, "items": []}
+_active_lock = threading.Lock()
+
+
+def _data_state(conn) -> tuple:
+    """Changes whenever a refresh or a register update writes. Index lookups only."""
+    run = conn.execute("SELECT id, finished_at FROM refresh_runs"
+                       " ORDER BY id DESC LIMIT 1").fetchone()
+    newest = [conn.execute(f"SELECT MAX(id) FROM {table}").fetchone()[0]
+              for table in ("conjunctions", "cdm_messages", "risk_predictions")]
+    return (str(config.DB_PATH), db.get_meta(conn, satcat.META_UPDATED),
+            run and run["id"], run and run["finished_at"], *newest)
+
+
+def active_summaries(conn, now: str | None = None) -> list[dict]:
+    """query_summaries for the events still ahead, from the shared copy. The
+    dicts are the caller's own to add keys to."""
+    now = now or now_iso()
+    if not config.ACTIVE_CACHE_S:
+        return query_summaries(conn, ACTIVE_WHERE, (now,))
+    with _active_lock:                  # one reader rebuilds, the others wait for it
+        key = _data_state(conn)
+        if _active["key"] != key or time.monotonic() - _active["at"] > config.ACTIVE_CACHE_S:
+            _active.update(items=query_summaries(conn, ACTIVE_WHERE, (now,)),
+                           key=key, at=time.monotonic())
+        items = _active["items"]
+    return [dict(i) for i in items if i["tca"] >= now]
+
+
 def attach_pc_trends(conn, items: list[dict]) -> None:
     """Add pc_trend (Pc ascending by message_time, nulls skipped) to items."""
     trends: dict[int, list[float]] = {item["id"]: [] for item in items}
@@ -306,21 +342,25 @@ def attach_space_weather(conn, items: list[dict], ctx=None) -> None:
         }
 
 
-_active_storm = {"key": None, "items": None}
+_storm = {"key": None, "layer": {}}     # event id -> its space_weather, or None
+_storm_lock = threading.Lock()
 
 
 def active_storm_items(conn, ctx, active_items: list[dict] | None = None) -> list[dict]:
-    """Every active conjunction with the storm layer, cached per (conditions
-    payload x active set) - shared by /status, /spaceweather/impact and the
-    assistant, so the catalog-wide pass runs once per NOAA refresh."""
-    items = active_items if active_items is not None else query_summaries(
-        conn, ACTIVE_WHERE, (now_iso(),))
-    key = (ctx.updated, tuple(i["id"] for i in items))
-    if _active_storm["key"] != key:
-        layered = [dict(i) for i in items]
-        attach_space_weather(conn, layered, ctx)
-        _active_storm.update(key=key, items=layered)
-    return _active_storm["items"]
+    """Every active conjunction with the storm layer - shared by /status,
+    /spaceweather/impact and the assistant. Each event is worked out once per
+    NOAA refresh and state of the data, so one that passes costs nothing."""
+    items = active_items if active_items is not None else active_summaries(conn)
+    with _storm_lock:
+        key = (ctx.updated, _data_state(conn))
+        if _storm["key"] != key:
+            _storm.update(key=key, layer={})
+        layer = _storm["layer"]
+        new = [dict(i) for i in items if i["id"] not in layer]
+        attach_space_weather(conn, new, ctx)
+        layer.update((i["id"], i.get("space_weather")) for i in new)
+    return [{**i, "space_weather": layer[i["id"]]} if layer[i["id"]] else i
+            for i in items]
 
 
 FLAG_ORDER = {"watch": 0, "may_escalate": 1}
@@ -362,14 +402,13 @@ def list_conjunctions(
     conn=Depends(db.get_db),
 ):
     if status == "active":
-        where, params = ACTIVE_WHERE, (now_iso(),)
+        items = active_summaries(conn)
     elif status == "past":
-        where, params = PAST_WHERE, (now_iso(),)
+        items = query_summaries(conn, PAST_WHERE, (now_iso(),))
     elif status == "all":
-        where, params = "", ()
+        items = query_summaries(conn)
     else:
-        where, params = "c.status = ?", (status,)
-    items = query_summaries(conn, where, params)
+        items = query_summaries(conn, "c.status = ?", (status,))
     if risk:
         items = [item for item in items if item["risk_level"] == risk]
     if who:
