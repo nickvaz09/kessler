@@ -96,6 +96,14 @@
             n(v.marked), n(v.missed)];
         })), r.ai_logs.measured_at));
     }
+    if (r.official_warnings) {
+      const w = r.official_warnings;
+      out.push(block('Official collision warnings',
+        `The U.S. Space Force publishes warnings for events it tracks with better data. ${n(w.no_fresh_orbit_data)} of ${n(w.warnings)} were left out because there was no fresh public orbit data for them.`,
+        table([txt('Kessler’s own pass came within'), num('Warnings found')],
+          Object.entries(w.found_percent_by_km).map(([km, share]) => [`${km} km`, `${share.toFixed(1)}%`])),
+        w.measured_at));
+    }
     if (r.approaches) {
       const v = r.approaches.station_visits;
       const late = (x) => {
@@ -115,14 +123,6 @@
         table([txt('Planes'), txt('Heights'), txt('Along the orbit'), num('Alerts')],
           [[...limit(rec.limits).map((x) => `<strong>${x}</strong>`), `<strong>${n(now)}</strong>`],
             ...rec.looser_limits.map((l) => [...limit(l), n(l.pairs)])]), r.approaches.measured_at));
-    }
-    if (r.official_warnings) {
-      const w = r.official_warnings;
-      out.push(block('Official collision warnings',
-        `The U.S. Space Force publishes warnings for events it tracks with better data. ${n(w.no_fresh_orbit_data)} of ${n(w.warnings)} were left out because there was no fresh public orbit data for them.`,
-        table([txt('Kessler’s own pass came within'), num('Warnings found')],
-          Object.entries(w.found_percent_by_km).map(([km, share]) => [`${km} km`, `${share.toFixed(1)}%`])),
-        w.measured_at));
     }
     if (r.steering) {
       const name = { 'working satellites': 'Working satellites', 'debris and rocket stages': 'Debris and rocket stages', 'dead satellites': 'Dead satellites' };
