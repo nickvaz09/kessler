@@ -46,7 +46,7 @@
     if (r.socrates) {
       const s = r.socrates;
       add(`${n(s.found)} of ${n(s.pairs)}`, 'close approaches listed by the standard tool were found',
-        `CelesTrak lists them with STK, the commercial tool operators use. On the same orbits Kessler found each one at the same moment, within ${n(Math.ceil(s.miss_difference_m.p99))} meters.`);
+        `CelesTrak lists them with STK, the commercial tool operators use. On the same orbits Kessler found each one at the same moment, and 99 in 100 within ${n(Math.ceil(s.miss_difference_m.p99))} meters.`);
     }
     if (r.approaches) {
       const v = r.approaches.station_visits;
@@ -117,9 +117,10 @@
           ['Pairs in the SOCRATES list', n(s.pairs)],
           ['Found by Kessler', `${n(s.found)} <span class="dim">(${pct(s.found, s.pairs, 1)})</span>`],
           ['Difference in time, typical', `${s.time_difference_s.median.toFixed(3)} s`],
-          ['Difference in time, worst 1%', `${s.time_difference_s.p99.toFixed(3)} s`],
+          ['Difference in time, largest', `${s.time_difference_s.max.toFixed(3)} s`],
           ['Difference in miss distance, typical', `${s.miss_difference_m.median} m`],
-          ['Difference in miss distance, worst 1%', `${s.miss_difference_m.p99} m`],
+          ['Difference in miss distance, 99 in 100 under', `${s.miss_difference_m.p99} m`],
+          ['Difference in miss distance, largest', `${s.miss_difference_m.max} m`],
           ['Kessler’s pairs with one working satellite', n(s.kessler_pairs_with_one_working_satellite)],
           ['Missing from the SOCRATES list', n(s.not_listed)],
         ]), s.measured_at));

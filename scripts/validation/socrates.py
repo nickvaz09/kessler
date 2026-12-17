@@ -118,9 +118,11 @@ def main() -> None:
         "pairs": len(passes), "found": len(time_off),
         "found_percent": share(len(time_off), len(passes)),
         "time_difference_s": {"median": round(float(np.median(time_off)), 3),
-                              "p99": round(float(np.percentile(time_off, 99)), 3)},
+                              "p99": round(float(np.percentile(time_off, 99)), 3),
+                              "max": round(max(time_off), 3)},
         "miss_difference_m": {"median": round(float(np.median(miss_off)), 1),
-                              "p99": round(float(np.percentile(miss_off, 99)), 1)},
+                              "p99": round(float(np.percentile(miss_off, 99)), 1),
+                              "max": round(max(miss_off), 1)},
         "kessler_pairs_with_one_working_satellite": len(also), "not_listed": len(extra),
     })
 

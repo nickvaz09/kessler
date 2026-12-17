@@ -1,5 +1,5 @@
 {
- "measured_at": "2026-12-17T22:16:55Z",
+ "measured_at": "2026-12-17T22:23:34Z",
  "listed_passes": 183759,
  "week_from": "2026-12-17T05:00:00Z",
  "objects_with_the_same_orbit": 2692,
@@ -9,11 +9,13 @@
  "found_percent": 100.0,
  "time_difference_s": {
   "median": 0.0,
-  "p99": 0.004
+  "p99": 0.004,
+  "max": 0.051
  },
  "miss_difference_m": {
   "median": 0.4,
-  "p99": 18.7
+  "p99": 18.7,
+  "max": 138.4
  },
  "kessler_pairs_with_one_working_satellite": 276,
  "not_listed": 0
