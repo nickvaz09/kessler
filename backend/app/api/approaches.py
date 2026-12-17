@@ -3,7 +3,7 @@
 GET /approaches               open alerts first, then recent ones, plus the rule
 GET /approaches/cases         archived real cases
 GET /approaches/cases/{slug}  one case, replayed by the live rule
-GET /approaches/{id}          one alert: distance over time and the burns since
+GET /approaches/{id}          one alert: distance over time and both satellites' burns
 """
 import json
 from datetime import datetime, timedelta, timezone
@@ -17,7 +17,8 @@ from backend.app.scenarios import approaches as cases
 
 router = APIRouter()
 
-HISTORY_MAX_DAYS = 45
+HISTORY_POINTS = 5000           # positions behind one distance chart
+BIN_HOURS = ((3, 1.5), (12, 3.0), (30, 6.0), (90, 12.0))    # (chart days, step)
 
 _SQL = """
 SELECT a.*,
@@ -119,11 +120,12 @@ def get_approach(approach_id: int = Path(ge=0, le=conjunctions_api.INT64_MAX),
     now = datetime.now(timezone.utc).replace(microsecond=0)
     began = anomaly._parse_iso_utc(item["maneuver_at"])
     start = began - timedelta(days=5)
-    end = min(now, start + timedelta(days=HISTORY_MAX_DAYS))
-    item["history"] = approach.distance_history(
-        approach._window_tles(conn, row["mover_id"], start, end),
-        approach._window_tles(conn, row["target_id"], start, end),
-        start, end, step_min=30.0)
+    days = (now - start) / timedelta(days=1)
+    item["bin_hours"] = next((h for d, h in BIN_HOURS if days <= d), 24.0)
+    item["distance"] = approach.in_bins(approach.distance_history(
+        approach._window_tles(conn, row["mover_id"], start, now),
+        approach._window_tles(conn, row["target_id"], start, now),
+        start, now, step_min=max(10.0, days * 1440.0 / HISTORY_POINTS)), item["bin_hours"])
     item["burns"] = [
         {"satellite": who, "at": r["to_epoch"], "kind": r["kind"],
          "delta_sma_km": r["delta_sma_km"], "delta_inc_deg": r["delta_inc_deg"]}

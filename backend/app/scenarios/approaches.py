@@ -21,6 +21,7 @@ from backend.app.models import anomaly, approach
 
 CASE_DIR = Path(__file__).parent / "approaches"
 CLOSE_UP_STEP_MIN = 10.0
+CLOSE_UP_BIN_H = 1.6            # about one orbit
 BIG_BURN_KM = 1.5               # burns worth naming in a case's timeline
 BIG_BURN_DEG = 0.1
 
@@ -166,14 +167,6 @@ def _gaps(mover: list[dict], target: list[dict]) -> list[list]:
     return out
 
 
-def _by_day(points: list[list]) -> list[list]:
-    """[[day, nearest km, farthest km], ...]."""
-    days: dict[str, list[float]] = {}
-    for at, km in points:
-        days.setdefault(at[:10], []).append(km)
-    return [[d, round(min(v), 1), round(max(v), 1)] for d, v in days.items()]
-
-
 @functools.lru_cache(maxsize=8)
 def replay_case(slug: str) -> dict:
     """Everything the case page shows, computed from the archived orbit data."""
@@ -207,8 +200,8 @@ def replay_case(slug: str) -> dict:
         "alerts": found,
         "burns": _burns(mover),
         "gaps": _gaps(mover, target),
-        "distance_by_day": _by_day(history),
-        "close_up": close_up,
+        "distance": approach.in_bins(history, 24.0),
+        "close_up": approach.in_bins(close_up, CLOSE_UP_BIN_H),
         "closest": {"km": round(closest_km, 2), "at": closest_at,
                     "note": "Public orbit data is good to about a kilometre, so a"
                             " distance under 1 km means \"under a kilometre\"."},

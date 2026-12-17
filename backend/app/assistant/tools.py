@@ -1360,7 +1360,7 @@ def _tool_get_approaches(rt, args):
     except HTTPException as exc:
         raise ToolError(str(exc.detail))
     by_day: dict[str, float] = {}
-    for at, km in item.pop("history"):
+    for at, km, _ in item.pop("distance"):
         by_day[at[:10]] = min(km, by_day.get(at[:10], km))
     return {"ref": f"A{one}", **item,
             "closest_km_by_day": [[d, round(km, 1)] for d, km in by_day.items()]}

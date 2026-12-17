@@ -47,7 +47,15 @@ def test_case_endpoint_serves_the_replay(tmp_path, monkeypatch):
         body = client.get("/approaches/cases/cosmos-2612").json()
     assert [a["kind"] for a in body["alerts"]] == ["plane", "plane", "alongside"]
     assert body["rule"]["height_km"] == config.APPROACH_HEIGHT_KM
-    assert len(body["distance_by_day"]) > 200 and len(body["close_up"]) > 1000
+    assert len(body["distance"]) > 200 and len(body["close_up"]) > 150
+    assert all(lo <= hi for _, lo, hi in body["distance"] + body["close_up"])
+
+
+def test_distance_in_equal_steps_keeps_the_nearest_moment():
+    points = [["2026-10-01T00:00:00Z", 9.0], ["2026-10-01T01:00:00Z", 4.0],
+              ["2026-10-01T05:00:00Z", 7.0], ["2026-10-03T00:00:00Z", 2.0]]
+    assert approach.in_bins(points, 6.0) == [
+        ["2026-10-01T01:00:00Z", 4.0, 9.0], ["2026-10-03T00:00:00Z", 2.0, 2.0]]
 
 
 def test_victus_haze_case_is_found_from_orbit_data_alone():

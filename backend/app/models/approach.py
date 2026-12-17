@@ -493,6 +493,19 @@ def distance_history(tles_a: list[dict], tles_b: list[dict], start: datetime,
             for t, x in zip(times, d) if np.isfinite(x)]
 
 
+def in_bins(points: list[list], hours: float) -> list[list]:
+    """[[iso, nearest km, farthest km], ...]: a distance history in equal steps,
+    each stamped with its nearest moment. Steps without data are left out."""
+    bins: dict[int, list] = {}
+    for at, km in points:
+        k = int(_epoch_s(at) // (hours * 3600.0))
+        b = bins.setdefault(k, [at, km, km])
+        if km < b[1]:
+            b[0], b[1] = at, km
+        b[2] = max(b[2], km)
+    return [[at, round(lo, 2), round(hi, 2)] for at, lo, hi in bins.values()]
+
+
 def closest_between(conn, mover_id: int, target_id: int, start: datetime,
                     end: datetime) -> tuple[float, str] | None:
     """(km, iso time) of the pair's closest pass in a stretch of stored history.
