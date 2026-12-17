@@ -211,3 +211,9 @@
   .tbl--screen th:first-child, .tbl--screen td:first-child { width: 0; padding-right: 0; font-size: 0; }
   .tbl--screen td:first-child .chip { display: none; }
 }
+
+/* who else is in this satellite's orbit */
+.fl-near { display: block; width: fit-content; margin-top: 6px; font-size: 13px; color: var(--k-text-3); }
+a.fl-near:hover { color: var(--k-accent); text-decoration: none; }
+.fl-near.is-alert { position: relative; padding: 5px 12px 5px 26px; border-radius: 999px; background: var(--k-elevated-bg); color: var(--k-text); font-weight: 550; }
+.fl-near.is-alert::before { content: ''; position: absolute; left: 11px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--k-elevated); }

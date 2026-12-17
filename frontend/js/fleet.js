@@ -22,7 +22,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const els = {
-    hdrStatus: $('hdr-status'),
     errorBanner: $('error-banner'),
     demoFlag: $('demo-flag'),
     slAuto: $('sl-auto'),
@@ -140,8 +139,10 @@
 
   /* --- header status ------------------------------------------------------------ */
 
+  let catalog = null;       /* /status: an all-clear needs fresh orbit data */
   API.status().then((s) => {
-    /* #hdr-status is filled by theme.js (one format on every page) */
+    catalog = s;
+    if (items.length) renderFleet();
     els.demoFlag.hidden = !s.has_demo_data;
     const autoH = Number(s.auto_refresh_interval_h);
     if (Number.isFinite(autoH) && autoH > 0) {
@@ -165,6 +166,42 @@
   }
 
   const LEO_SCREEN_MAX_KM = 3000; /* config.SCREENING_MAX_LEO_ALT_KM */
+  const SCREEN_GOOD_H = 24;       /* how long one screening counts as current */
+
+  /* why an empty screening is not an all-clear, or '' when it is */
+  function notClear(at) {
+    if (!catalog || catalog.snapshot || catalog.stale) {
+      const age = catalog && catalog.last_ingest_at ? FMT.ageHours(catalog.last_ingest_at) : null;
+      return age ? `the orbit data is ${age} old` : 'the age of the orbit data is unknown';
+    }
+    return (Date.now() - Date.parse(at)) / 3600000 > SCREEN_GOOD_H ? 'that was a while ago' : '';
+  }
+
+  /* who else is in this satellite's orbit (/objects/{norad}/neighbors) */
+  const near = new Map();         /* norad -> {items, approaches} */
+  async function loadNeighbors() {
+    for (const it of items.slice(0, 20)) {
+      if (it.norad_id == null) continue;
+      try {
+        near.set(Number(it.norad_id), await request('GET', `/objects/${encodeURIComponent(it.norad_id)}/neighbors`));
+        rerenderRow(it.id);
+      } catch (_) { /* not in the catalog: nothing to say */ }
+    }
+  }
+  function nearHtml(it) {
+    const d = near.get(Number(it.norad_id));
+    if (!d) return '';
+    const open = d.approaches.find((a) => a.status === 'active' && !a.expected);
+    if (open) {
+      return `<a class="fl-near is-alert" href="/watch.html#A${encodeURIComponent(open.id)}">${KWatch.approachTitle(open)}</a>`;
+    }
+    const others = d.items.filter((n) => !n.together);
+    if (!others.length) return '<span class="fl-near">No other operator’s satellite in its orbit</span>';
+    const n = others[0];
+    return `<a class="fl-near" href="/object.html?id=${encodeURIComponent(it.norad_id)}#near-panel">` +
+      `${others.length === 1 ? 'One other satellite shares' : `${FMT.num(others.length)} other satellites share`} its orbit · ` +
+      `nearest ${FMT.esc(n.name)}, ${FMT.esc(KWatch.kmText(Math.abs(n.along_km)))}</a>`;
+  }
 
   function statusHtml(it) {
     const r = results.get(it.id);
@@ -172,14 +209,17 @@
     let chip;
     const aboveLeo = it.apogee_km != null && it.apogee_km > LEO_SCREEN_MAX_KM;
     if (r.count === 0 && aboveLeo) chip = '<span class="chip chip--nominal">Outside screened band</span>';
-    else if (r.count === 0) chip = '<span class="chip chip--ok">All clear</span>';
+    else if (r.count === 0) {
+      chip = notClear(r.at) ? '<span class="chip chip--nominal">Screen again</span>'
+        : '<span class="chip chip--ok">All clear</span>';
+    }
     else if (r.worst === 'critical') chip = `<span class="chip chip--critical">${FMT.num(r.critical)} critical</span>`;
     else if (r.worst === 'elevated') chip = `<span class="chip chip--elevated">${FMT.num(r.elevated)} elevated</span>`;
     else chip = `<span class="chip chip--nominal">${FMT.num(r.count)} low-risk</span>`;
     const what = r.count === 0 && aboveLeo
       ? `Kessler screens below ${FMT.num(LEO_SCREEN_MAX_KM)} km; this orbit reaches ${FMT.num(Math.round(it.apogee_km))} km`
       : r.count === 0
-      ? `No close approaches in ${r.hours} h`
+      ? `No close approaches in ${r.hours} h${notClear(r.at) ? `, but ${FMT.esc(notClear(r.at))}` : ''}`
       : `${FMT.num(r.count)} close approach${r.count === 1 ? '' : 'es'} in ${r.hours} h`;
     return `<span class="fl-status">${chip}<span class="fl-status__txt">${what} · screened <span data-rel="${FMT.esc(r.at)}">${FMT.esc(FMT.rel(r.at))}</span></span></span>`;
   }
@@ -198,6 +238,7 @@
           </div>
           ${it.note ? `<div class="fl-note">${FMT.esc(it.note)}</div>` : ''}
           ${statusHtml(it)}
+          ${nearHtml(it)}
         </div>
         <div class="fl-actions">
           <button class="btn btn--primary btn--xs js-screen" type="button"
@@ -259,6 +300,7 @@
     for (const k of Array.from(results.keys())) if (!live.has(k)) { results.delete(k); pruned = true; }
     if (pruned) saveResults();
     renderFleet();
+    loadNeighbors();
   }
 
   /* --- add sheet ----------------------------------------------------------------- */
@@ -349,7 +391,7 @@
         <td>${FMT.esc(FMT.when(ev.tca))}<span class="td-sub" data-rel="${FMT.esc(ev.tca)}">${FMT.esc(FMT.rel(ev.tca))}</span></td>
         <td class="num td-big">${FMT.esc(FMT.dist(ev.miss_distance_m))}</td>
         <td class="num col-speed">${FMT.esc(FMT.vel(ev.relative_velocity_ms))}</td>
-        <td class="num" title="about ${FMT.esc(FMT.pcOdds(ev.pc))}">${FMT.esc(FMT.pc(ev.pc))}</td>
+        <td class="num">${FMT.esc(FMT.pcOdds(ev.pc))}<span class="td-sub">${FMT.esc(FMT.pc(ev.pc))}</span></td>
       </tr>`;
   }
 
@@ -374,7 +416,9 @@
         `<p class="ss__txt">${FMT.num(events.length)} close approach${events.length === 1 ? '' : 'es'} with catalog objects, highest probability first.</p>`
       : (item.apogee_km != null && item.apogee_km > LEO_SCREEN_MAX_KM)
         ? `<div class="empty"><strong>Outside the screened band</strong>Kessler screens against objects below ${FMT.num(LEO_SCREEN_MAX_KM)} km; this orbit reaches ${FMT.num(Math.round(item.apogee_km))} km, so an empty result is not an all-clear.</div>`
-        : `<div class="empty"><strong>All clear</strong>No close approaches with any catalog object in the next ${hours} hours.</div>`;
+        : notClear(new Date().toISOString())
+          ? `<div class="empty"><strong>Nothing found, but this is not an all-clear</strong>No close approaches in the next ${hours} hours, but ${FMT.esc(notClear(new Date().toISOString()))}.</div>`
+          : `<div class="empty"><strong>All clear</strong>No close approaches with any catalog object in the next ${hours} hours.</div>`;
     let shown = Math.min(events.length, 10);
     const drawRows = () => {
       els.screenBody.innerHTML = events.slice(0, shown).map(screenRow).join('');
