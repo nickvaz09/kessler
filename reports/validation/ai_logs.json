@@ -1,0 +1,104 @@
+{
+ "measured_at": "2026-12-17T21:12:48Z",
+ "audit": {
+  "logs": 293,
+  "from": "2026-08-17T19:35:58Z",
+  "to": "2026-10-24T19:18:41Z",
+  "statements": 20458,
+  "wrong": 113,
+  "wrong_percent": 0.55,
+  "causes": {
+   "wrong total from a Kessler tool": 88,
+   "dead satellite called active": 14,
+   "slip by the model": 11
+  },
+  "logs_with_a_wrong_statement": 58,
+  "numbers_not_checked": 2168
+ },
+ "planted_errors": {
+  "planted": 6210,
+  "caught": 5815,
+  "marked": 155,
+  "missed": 240,
+  "caught_percent": 93.64,
+  "noticed_percent": 96.14,
+  "by_kind": {
+   "event": {
+    "planted": 582,
+    "caught": 486,
+    "marked": 81,
+    "missed": 15
+   },
+   "name": {
+    "planted": 370,
+    "caught": 235,
+    "marked": 46,
+    "missed": 89
+   },
+   "miss": {
+    "planted": 916,
+    "caught": 902,
+    "marked": 0,
+    "missed": 14
+   },
+   "speed": {
+    "planted": 382,
+    "caught": 382,
+    "marked": 0,
+    "missed": 0
+   },
+   "pc": {
+    "planted": 721,
+    "caught": 703,
+    "marked": 9,
+    "missed": 9
+   },
+   "tca": {
+    "planted": 865,
+    "caught": 860,
+    "marked": 0,
+    "missed": 5
+   },
+   "total": {
+    "planted": 1039,
+    "caught": 1018,
+    "marked": 17,
+    "missed": 4
+   },
+   "orbit": {
+    "planted": 414,
+    "caught": 317,
+    "marked": 0,
+    "missed": 97
+   },
+   "cdms": {
+    "planted": 133,
+    "caught": 133,
+    "marked": 0,
+    "missed": 0
+   },
+   "level": {
+    "planted": 160,
+    "caught": 157,
+    "marked": 0,
+    "missed": 3
+   },
+   "run": {
+    "planted": 628,
+    "caught": 622,
+    "marked": 2,
+    "missed": 4
+   }
+  },
+  "by_type": {
+   "digit": {
+    "planted": 3511,
+    "caught": 3358
+   },
+   "mix-up": {
+    "planted": 2699,
+    "caught": 2457
+   }
+  }
+ }
+}
