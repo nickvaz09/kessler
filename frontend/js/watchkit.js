@@ -175,8 +175,8 @@ const KWatch = (() => {
   /* --- who can act -------------------------------------------------------- */
 
   const WHO = {
-    steer: ['Can steer', 'who--yes', 'One of them has been seen changing its own orbit, so its operator can move it'],
-    operator: ['Operator can act', 'who--yes', 'One of them is a working satellite, so there is an operator to warn'],
+    steer: ['Can steer', 'who--steer', 'One of them has been seen changing its own orbit, so its operator can move it'],
+    operator: ['Operator can act', 'who--operator', 'One of them is a working satellite, so there is an operator to warn'],
     nobody: ['Nobody can act', 'who--no', 'Debris, rocket bodies and dead satellites: nobody can move either one'],
   };
   function whoChip(who) {

@@ -94,6 +94,7 @@
     const values = sparkValues(c.pc_trend);
     const tr = trendOf(values);
     const cdms = Number(c.cdm_count) || 0;
+    const messages = cdms ? `${FMT.num(cdms)} message${cdms === 1 ? '' : 's'}` : '';
     return (
       `<article class="ar ar--${level}" data-id="${FMT.esc(c.id)}">` +
         `<div class="ar-main">` +
@@ -120,8 +121,10 @@
         `</div>` +
         `<div class="ar-cell ar-trend">` +
           `<div class="ar-k">Trend</div>` +
-          `<div class="ar-spark">${values.length ? '<canvas class="spark" aria-hidden="true"></canvas>' : '<span class="faint">—</span>'}</div>` +
-          `<div class="ar-s ${tr.cls}">${[tr.word, cdms ? `${FMT.num(cdms)} message${cdms === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</div>` +
+          (values.length > 1
+            ? '<div class="ar-spark"><canvas class="spark" aria-hidden="true"></canvas></div>' +
+              `<div class="ar-s ${tr.cls}">${[tr.word, messages].filter(Boolean).join(' · ')}</div>`
+            : `<div class="ar-none">None yet</div><div class="ar-s">${messages}</div>`) +
         `</div>` +
         `<div class="ar-actions">` +
           `<a class="btn btn--xs" href="${globeHref}" aria-label="Show event ${FMT.esc(c.id)} on the globe">${ICON_GLOBE}Globe</a>` +
