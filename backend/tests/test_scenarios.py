@@ -428,6 +428,17 @@ def test_parse_history_rows_filters_and_sorts():
         archive.parse_history_rows({"error": "nope"}, before=EVENT)
 
 
+def test_parse_history_rows_reads_six_digit_catalog_numbers():
+    """Numbers above 99999 are written with a letter in the element set."""
+    row = {"NORAD_CAT_ID": "100057", "EPOCH": "2026-07-14 20:43:00",
+           "TLE_LINE1": "1 A0057U 26162A   26195.86320301  .00003167  00000-0"
+                        "  65608-4 0  9991",
+           "TLE_LINE2": "2 A0057  51.6309 163.1264 0006687 296.7335  63.2969"
+                        " 15.49010075575973"}
+    out = archive.parse_history_rows([row], before=datetime(2027, 1, 1, tzinfo=timezone.utc))
+    assert [r["line1"][2:7] for r in out[100057]] == ["A0057"]
+
+
 def test_history_url_is_one_gp_history_query():
     url = archive.history_url([22675, 24946], datetime(2009, 2, 3), datetime(2009, 2, 11))
     assert "/class/gp_history/" in url

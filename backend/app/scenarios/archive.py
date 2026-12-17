@@ -15,7 +15,7 @@ dropped. Duplicate epochs keep the first row seen.
 import copy
 from datetime import datetime, timezone
 
-from backend.app.ingestion.celestrak import ISO_FMT, tle_epoch
+from backend.app.ingestion.celestrak import ISO_FMT, _parse_norad, tle_epoch
 from backend.app.ingestion.spacetrack import BASE_URL, _parse_dt, _to_int
 from backend.app.scenarios import epoch_iso
 
@@ -36,10 +36,10 @@ def _valid_tle(line1: str, line2: str, norad: int) -> bool:
     if not (line1.startswith("1 ") and line2.startswith("2 ")):
         return False
     try:
-        if int(line1[2:7]) != norad or int(line2[2:7]) != norad:
+        if _parse_norad(line1[2:7]) != norad or _parse_norad(line2[2:7]) != norad:
             return False
         tle_epoch(line1)
-    except ValueError:
+    except (ValueError, IndexError):
         return False
     return True
 
