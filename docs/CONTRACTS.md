@@ -1192,8 +1192,8 @@ field - fetch GET /fleet/positions ONCE at open (same payload the globe
    CONJUNCTION ALERTS" counter. All motion is stylized two-body circular -
    honesty label stays on screen the whole phase.
 4. THE THESIS (~12 s): terse card lines over the dimmed cascade: what the
-   Kessler syndrome is; what the platform does (screens 18k+ objects,
-   ML risk model that beat the published ESA baseline, AI watch officer).
+   Kessler syndrome is; what the platform does (screens the catalog,
+   forecasts each event's final risk, AI watch officer).
 5. END: "KESSLER - AI ORBITAL RISK" + [EXPLORE KESSLER] (close) + [REPLAY].
 Voice: SCRIPTED lines only (no Claude calls). Each caption beat may have a
 voice line - POST /assistant/tts {text} (existing endpoint, server-side
@@ -1265,8 +1265,8 @@ index.html loads css/cascade.css + js/cascade.js.
   UI-action or report tools; enforce by passing a filtered tool list),
   system addendum: "You are writing the change-of-watch log entry..."
   It reviews get_status + get_changes + top conjunctions + get_anomalies
-  and returns STRICT JSON via structured outputs: {summary_md (<= 1500
-  chars, markdown bullets, terse watch-officer register),
+  and returns STRICT JSON via structured outputs: {summary_md (<= 1800
+  chars, markdown bullets in plain words; see docs/v2/watch.md),
   spoken (<= 450 chars, plain sentences for TTS)}. Insert into watchlog.
   Returns None (never raises) when no client/key; all Claude errors are
   caught and logged to stderr - a failed pass NEVER breaks the caller.
@@ -1459,6 +1459,12 @@ additions), `pages.md` (format.js/charts.js output changes),
 plan_avoidance tool), `vigil-e.md` (escalation fields, /risk/{id}/escalation,
 /model/card early_warning, ?early_warning=true), `snapshot.md`
 (export/import, KESSLER_SNAPSHOT, /status.snapshot), `start-about.md`
-(POST /user-objects/from-catalog), `time-machine.md` (/scenarios). Also:
+(POST /user-objects/from-catalog), `time-machine.md` (/scenarios), `watch.md`
+(who can act, the watch list, /approaches, the checked watch log, /validation,
+the benchmark card and the pages built on them). Also:
 /status.last_run_error (v17 above) and GET /assistant/tools
 ({count, items:[{name, family: data|ui|report, summary}]}).
+
+Where an earlier section and `watch.md` disagree, `watch.md` describes the
+current code: the object page leads with close approaches, the watch log is
+checked before it is stored, and the lists lead with what someone can act on.
