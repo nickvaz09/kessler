@@ -1,17 +1,17 @@
 {
- "measured_at": "2026-12-17T21:19:17Z",
+ "measured_at": "2026-12-17T23:07:08Z",
  "from": "2026-07-21T18:19:47Z",
  "to": "2026-12-17T18:59:21Z",
  "groups": {
   "working satellites": {
    "objects": 15666,
-   "seen_to_steer": 3261,
-   "percent": 20.82
+   "seen_to_steer": 2572,
+   "percent": 16.42
   },
   "debris and rocket stages": {
    "objects": 8729,
-   "seen_to_steer": 6,
-   "percent": 0.07
+   "seen_to_steer": 3,
+   "percent": 0.03
   },
   "dead satellites": {
    "objects": 501,

@@ -126,8 +126,8 @@ On 17 December 2026 there were 43 critical events. In 33 of them, nobody could a
 The lists, the wall and the log all lead with the other 10.
 
 The steering rule could mistake noisy data for a burn, so it was tested on objects
-that certainly can't steer. It marked **6 of 8,729** pieces of debris and rocket
-stages (0.07%) and **0 of 501** dead satellites. It marked 3,261 of 15,666 working
+that certainly can't steer. It marked **3 of 8,729** pieces of debris and rocket
+stages (0.03%) and **0 of 501** dead satellites. It marked 2,572 of 15,666 working
 satellites, which is the other half of the story: most small satellites have no
 engine, so "never seen to steer" does not mean "can't".
 
@@ -283,6 +283,10 @@ as good news.
   events and sorts them. It can't judge a single one as finely as its operator can.
 - A burn is invisible until the next public orbit, so a fast approach is over before
   the alert.
+- An orbit change counts only when two orbit readings at most three days apart show
+  it. Over a longer gap, drag and the pull of the Moon and Sun move an orbit by as
+  much as a small burn does. So a move made while Kessler was not running is never
+  checked.
 - The check covers what the database can settle. It was built and measured on the
   same logs.
 - The model learned from ESA's messages, which carry real error bars. The live feed

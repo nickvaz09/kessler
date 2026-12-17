@@ -72,7 +72,7 @@ shows them with the misses next to the hits.
 | Does it find what the U.S. Space Force warns about? | **479 of 484** official warnings (99%), typically 0.5 s and 292 m off | 129 more warnings had no fresh public orbit data |
 | How often does the approach alert go off? | **2 alerts from 26,332** orbit changes since July 2026: a Russian satellite beside a commercial one, and a cargo ship visiting the space station | |
 | Does it catch a known arrival? | **9 of 9** ships whose orbit was public before they reached a space station | Public data is slow. The alert came about a day after arrival, and 5 more ships arrived before their first data came out |
-| Is "can steer" right? | **6 of 8,729** pieces of debris and rocket stages were wrongly marked (0.07%), and 0 of 501 dead satellites | Many working satellites never move, so "never seen to steer" is not "can't" |
+| Is "can steer" right? | **3 of 8,729** pieces of debris and rocket stages were wrongly marked (0.03%), and 0 of 501 dead satellites | Many working satellites never move, so "never seen to steer" is not "can't" |
 | Is the forecast better than no forecast? | **21% less error** than assuming the latest chance stays the same, on 2,586 events kept out of training | About even on the 76 high-risk events. On ESA's official test the gain could still be luck (see Research) |
 
 ## A real case
@@ -116,6 +116,8 @@ Others work on approach detection too, for example
   chance worked out from it is a reason to look, not a reason to burn.
 - An approach alert comes as fast as the data does. A fast flight is over before the
   first public orbit appears.
+- Kessler has to see a move to judge it. It compares two orbit readings at most three
+  days apart, so a move made while Kessler was not running is never checked.
 - The check covers what the database can settle. A wrong judgment in the log ("this
   can wait") is not something it can catch.
 - Nothing here is certified for operations.
