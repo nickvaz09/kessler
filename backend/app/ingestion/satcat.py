@@ -38,6 +38,33 @@ LABELS = {
     "D": "decayed", "?": "unknown",
 }
 
+# the owner codes that turn up in alerts; anything else shows its code
+OWNERS = {
+    "US": "United States", "CIS": "Russia", "PRC": "China", "JPN": "Japan",
+    "ESA": "ESA", "ISS": "International Space Station", "UK": "United Kingdom",
+    "FR": "France", "GER": "Germany", "IT": "Italy", "IND": "India",
+    "CA": "Canada", "SKOR": "South Korea", "NKOR": "North Korea",
+    "IRAN": "Iran", "ISRA": "Israel", "SPN": "Spain", "FIN": "Finland",
+    "ARGN": "Argentina", "AUS": "Australia", "BRAZ": "Brazil", "UAE": "UAE",
+    "TURK": "Turkey", "UKR": "Ukraine", "POL": "Poland", "LUXE": "Luxembourg",
+    "NETH": "Netherlands", "NOR": "Norway", "SWED": "Sweden", "SING": "Singapore",
+    "ROC": "Taiwan", "BEL": "Belgium", "DEN": "Denmark", "SWTZ": "Switzerland",
+    "CZCH": "Czechia", "EGYP": "Egypt", "SAUD": "Saudi Arabia", "EUME": "EUMETSAT",
+    "GLOB": "Globalstar", "ORB": "Orbcomm", "IRID": "Iridium", "AB": "Arabsat",
+    "SES": "SES", "ITSO": "Intelsat", "EUTE": "Eutelsat", "O3B": "O3b",
+    "CHBZ": "China and Brazil", "GREC": "Greece", "NZ": "New Zealand",
+    "INDO": "Indonesia", "IM": "Inmarsat", "THAI": "Thailand", "POR": "Portugal",
+    "MALA": "Malaysia", "RWA": "Rwanda", "PAKI": "Pakistan", "MEX": "Mexico",
+    "LTU": "Lithuania", "SAFR": "South Africa", "HUN": "Hungary", "BUL": "Bulgaria",
+    "CHLE": "Chile", "ALG": "Algeria", "KAZ": "Kazakhstan", "RP": "Philippines",
+    "NATO": "NATO", "SEAL": "Sea Launch",
+}
+
+
+def owner_name(code: str | None) -> str | None:
+    """'CIS' -> 'Russia'. Unknown codes come back as they are; TBD is no owner."""
+    return None if not code or code == "TBD" else OWNERS.get(code, code)
+
 
 def is_working(status: str | None) -> bool | None:
     """True / False from a status code; None when there is none on record."""

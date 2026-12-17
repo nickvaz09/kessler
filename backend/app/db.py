@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS satellites (
     last_updated    TEXT    NOT NULL,
     ops_status      TEXT,
     owner           TEXT,
-    launch_date     TEXT
+    launch_date     TEXT,
+    steers_at       TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tle_history (
@@ -187,7 +188,8 @@ CREATE TABLE IF NOT EXISTS satellites (
     last_updated    TEXT    NOT NULL,
     ops_status      TEXT,
     owner           TEXT,
-    launch_date     TEXT
+    launch_date     TEXT,
+    steers_at       TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tle_history (
@@ -537,6 +539,7 @@ _ADDED_COLUMNS = (
     ("satellites", "ops_status", "TEXT", "TEXT"),
     ("satellites", "owner", "TEXT", "TEXT"),
     ("satellites", "launch_date", "TEXT", "TEXT"),
+    ("satellites", "steers_at", "TEXT", "TEXT"),
 )
 
 

@@ -216,6 +216,17 @@ def steering(conn, satellite_ids=None, now: datetime | None = None) -> dict[int,
     return out
 
 
+def update_steering(conn, now: datetime | None = None) -> int:
+    """Write steering() onto satellites.steers_at, so every alert can say who
+    can move. Returns how many satellites steer."""
+    found = steering(conn, now=now)
+    conn.execute("UPDATE satellites SET steers_at = NULL WHERE steers_at IS NOT NULL")
+    conn.cursor().executemany("UPDATE satellites SET steers_at = ? WHERE id = ?",
+                              [(last, sid) for sid, last in found.items()])
+    conn.commit()
+    return len(found)
+
+
 def _pair_items(row, prev, cur, dt_days: float) -> list[dict]:
     """Flagged items (0..2) for one successive TLE pair of one satellite."""
     _sid, _e1, a1, inc1, mm1, ndot1, epoch1_iso = prev

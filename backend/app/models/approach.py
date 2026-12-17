@@ -425,6 +425,7 @@ def update(conn, now: datetime | None = None) -> dict:
     """One refresh's work: log orbit changes, raise new alerts, follow old ones."""
     now = (now or datetime.now(timezone.utc)).replace(microsecond=0)
     recorded = anomaly.record_maneuvers(conn, now=now)
+    anomaly.update_steering(conn, now=now)
     since = (now - timedelta(hours=72)).strftime(ISO_FMT)
     new = record(conn, find(conn, since), now.strftime(ISO_FMT))
     return {"maneuvers_new": recorded, "approaches_new": new,

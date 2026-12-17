@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from backend.app import config, db
+from backend.app.ingestion import satcat
 
 router = APIRouter()
 
@@ -44,10 +45,16 @@ SELECT
     p.norad_id                   AS primary_norad_id,
     p.name                       AS primary_name,
     p.object_type                AS primary_object_type,
+    p.ops_status                 AS primary_ops_status,
+    p.owner                      AS primary_owner,
+    p.steers_at                  AS primary_steers_at,
     s.id                         AS secondary_id,
     s.norad_id                   AS secondary_norad_id,
     s.name                       AS secondary_name,
     s.object_type                AS secondary_object_type,
+    s.ops_status                 AS secondary_ops_status,
+    s.owner                      AS secondary_owner,
+    s.steers_at                  AS secondary_steers_at,
     lc.miss_distance_m           AS miss_distance_m,
     lc.relative_velocity_ms      AS relative_velocity_ms,
     lc.probability_of_collision  AS pc_latest,
@@ -96,6 +103,35 @@ def sort_key(item: dict):
     return (-effective_pc(item), item["tca"])
 
 
+# --- who can act ------------------------------------------------------------------
+# A close approach matters most when someone can do something about it. Status
+# and owner come from the public satellite catalog (ingestion/satcat.py), and a
+# satellite "steers" when its own orbit data shows it (models/anomaly.steering).
+
+WHO_LEVELS = ("steer", "operator", "nobody")
+
+
+def object_status(object_type: str | None, ops_status: str | None,
+                  owner: str | None, steers_at: str | None) -> dict:
+    """The status fields every object carries: does it work, whose is it, and
+    does it steer? `works` is None when the catalog has no status on record."""
+    works = satcat.is_working(ops_status) if object_type == "PAYLOAD" else False
+    return {"works": works, "status": satcat.LABELS.get(ops_status or "")
+            if object_type == "PAYLOAD" else None,
+            "owner": owner, "owner_name": satcat.owner_name(owner),
+            "steers": bool(steers_at) and works is not False,
+            "steered_at": steers_at}
+
+
+def who_can_act(*objects: dict) -> str:
+    """'steer': one of them changes its own orbit, so its operator can move it.
+    'operator': one of them works, but hasn't been seen to steer.
+    'nobody': no working satellite on record; the pair can only be watched."""
+    if any(o["steers"] for o in objects):
+        return "steer"
+    return "operator" if any(o["works"] for o in objects) else "nobody"
+
+
 def query_summaries(conn, where: str = "", params=()) -> list[dict]:
     """Conjunction summary items (without pc_trend) matching `where`."""
     sql = _SUMMARY_SQL + (f" WHERE {where}" if where else "")
@@ -109,12 +145,17 @@ def query_summaries(conn, where: str = "", params=()) -> list[dict]:
                 "norad_id": row["primary_norad_id"],
                 "name": row["primary_name"],
                 "object_type": row["primary_object_type"],
+                **object_status(row["primary_object_type"], row["primary_ops_status"],
+                                row["primary_owner"], row["primary_steers_at"]),
             },
             "secondary": {
                 "id": row["secondary_id"],
                 "norad_id": row["secondary_norad_id"],
                 "name": row["secondary_name"],
                 "object_type": row["secondary_object_type"],
+                **object_status(row["secondary_object_type"],
+                                row["secondary_ops_status"],
+                                row["secondary_owner"], row["secondary_steers_at"]),
             },
             "miss_distance_m": row["miss_distance_m"],
             "relative_velocity_ms": row["relative_velocity_ms"],
@@ -134,6 +175,7 @@ def query_summaries(conn, where: str = "", params=()) -> list[dict]:
             "status": row["status"],
         }
         item["risk_level"] = risk_level_for(effective_pc(item))
+        item["who"] = who_can_act(item["primary"], item["secondary"])
         items.append(item)
     return items
 
@@ -225,7 +267,11 @@ def attach_space_weather(conn, items: list[dict], ctx=None) -> None:
             (tle_p["line1"], tle_p["line2"]) if tle_p else None,
             (tle_s["line1"], tle_s["line2"]) if tle_s else None, tca, ctx)
         total = math.hypot(sigma, drift)
-        widened = total / sigma >= STORM_WIDEN_FACTOR
+        # only a storm widens a prediction: old orbit data drifts on quiet
+        # days too, and that is not space weather
+        since = min(_parse_iso_utc(t["epoch"]) for t in (tle_p, tle_s))
+        widened = (total / sigma >= STORM_WIDEN_FACTOR
+                   and ctx.storm_between(since.timestamp(), tca.timestamp()))
         miss = float(it.get("miss_distance_m") or 0.0)
         pc_now, pc_storm = _isotropic_pc(miss, sigma), _isotropic_pc(miss, total)
         flag = None
@@ -299,6 +345,7 @@ def list_conjunctions(
     limit: int = Query(100, ge=0, le=1000),
     offset: int = Query(0, ge=0),
     early_warning: bool = False,
+    who: str | None = Query(None, pattern="^(steer|operator|nobody|someone)$"),
     conn=Depends(db.get_db),
 ):
     if status == "active":
@@ -312,6 +359,9 @@ def list_conjunctions(
     items = query_summaries(conn, where, params)
     if risk:
         items = [item for item in items if item["risk_level"] == risk]
+    if who:
+        items = [item for item in items if item["who"] == who
+                 or (who == "someone" and item["who"] != "nobody")]
     if early_warning:
         # VIGIL-E early warnings: events still below the high-risk threshold
         # whose escalation probability meets the model's own alert threshold

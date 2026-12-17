@@ -568,6 +568,7 @@ def drag_profile(line1: str, line2: str) -> tuple | None:
 
 
 DRIFT_CAP_M = 1.0e6
+STORM_KP = 5.0                                        # NOAA's G1, where storms begin
 FIT_WINDOW_S = 36 * 3600.0
 
 
@@ -636,6 +637,15 @@ class StormContext:
         j, f = self._alt(alt_km)
         k = max(0, min(len(self.starts) - 1, self._bisect(self.starts, t_s - self.t_ref) - 1))
         return self.R[j][k] * (1 - f) + self.R[j + 1][k] * f
+
+    def storm_between(self, t0_s: float, t1_s: float) -> bool:
+        """Is a geomagnetic storm (Kp 5 or more) on record or forecast at any
+        time in the span? Like _cum, the record's ends extend outwards."""
+        a, b = t0_s - self.t_ref, t1_s - self.t_ref
+        last = len(self.kps) - 1
+        return any(kp >= STORM_KP and (k == last or self.ends[k] > a)
+                   and (k == 0 or self.starts[k] < b)
+                   for k, kp in enumerate(self.kps))
 
     def _cum(self, j: int, t: float) -> tuple:
         """(integral R dt, integral t*R dt) from the record start to t
