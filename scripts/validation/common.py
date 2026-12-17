@@ -8,6 +8,7 @@ Space-Track's collision warnings may not be republished.
     .venv/bin/python scripts/validation/ai_logs.py
     .venv/bin/python scripts/validation/approaches.py
     .venv/bin/python scripts/validation/official_warnings.py
+    .venv/bin/python scripts/validation/socrates.py socrates.csv
     .venv/bin/python scripts/validation/steering.py
 
 They read the database at KESSLER_DB_PATH (default data/kessler.db) without

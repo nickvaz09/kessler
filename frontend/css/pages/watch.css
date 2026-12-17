@@ -123,10 +123,18 @@
 .score__fig { font-size: 38px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .score dt { margin-top: 6px; font-size: 15px; font-weight: 600; line-height: 1.35; }
 .score__txt { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: var(--k-text-2); }
+/* one tile too many for full rows: the first takes a row of its own */
+.score__tile--lead { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 28px; align-items: center; padding: 26px 24px; }
+.score__tile--lead .score__fig { grid-row: 1 / span 2; font-size: 56px; }
+.score__tile--lead dt { margin-top: 0; align-self: end; font-size: 17px; }
+.score__tile--lead .score__txt { align-self: start; margin-top: 4px; font-size: 14px; max-width: 76ch; }
 @media (max-width: 980px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) {
   .score { grid-template-columns: minmax(0, 1fr); }
-  .score__tile { padding: 18px 16px 20px; }
+  .score__tile, .score__tile--lead { display: flex; align-items: stretch; padding: 18px 16px 20px; }
+  .score__tile--lead .score__fig { font-size: 44px; }
+  .score__tile--lead dt { margin-top: 6px; align-self: auto; font-size: 15px; }
+  .score__tile--lead .score__txt { align-self: auto; margin-top: 6px; font-size: 13.5px; }
 }
 .score__more { border-top: 1px solid var(--k-border); }
 .score__more > summary { padding: 14px 24px; font-size: 13.5px; font-weight: 550; color: var(--k-accent); cursor: pointer; list-style: none; text-align: center; }

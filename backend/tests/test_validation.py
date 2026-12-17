@@ -66,3 +66,26 @@ def test_a_changed_digit_is_always_a_change():
     rng = random.Random(1)
     for text in ("139 m", "#5418", "two", "3.66e-4"):
         assert ai_logs.change_digit(text, rng) not in (None, text)
+
+
+def test_socrates_pairs_it_must_have_screened():
+    import socrates
+    assert socrates.surely_screened("NINGXIA-1 5 [+]", "FENGYUN 1C DEB [-]")
+    assert socrates.surely_screened("COSMOS 546 [?]", "FLOCK 4G-5 [P]")
+    assert not socrates.surely_screened("STARLINK-35242 [+]", "STARLINK-37550 [+]")
+    assert not socrates.surely_screened("SL-8 R/B [-]", "COSMOS 970 DEB [-]")
+
+
+def test_socrates_list_gives_each_orbit_its_epoch(tmp_path):
+    import socrates
+    path = tmp_path / "list.csv"
+    path.write_text(
+        "NORAD_CAT_ID_1,OBJECT_NAME_1,DSE_1,NORAD_CAT_ID_2,OBJECT_NAME_2,DSE_2,TCA,"
+        "TCA_RANGE,TCA_RELATIVE_SPEED,MAX_PROB,DILUTION\n"
+        "44783,NINGXIA-1 5 [+],1.500,31294,FENGYUN 1C DEB [-],2.000,"
+        "2026-12-18 04:46:18.456,0.006,11.510,6.856E-02,0.002\n")
+    (row,) = socrates.read_list(str(path))
+    assert row["pair"] == (44783, 31294) and row["km"] == 0.006 and row["ms"] == 11510.0
+    assert row["tca"].isoformat() == "2026-12-18T04:46:18.456000+00:00"
+    assert round(row["tca"].timestamp() - row["epochs"][0]) == 129600
+    assert round(row["tca"].timestamp() - row["epochs"][1]) == 172800

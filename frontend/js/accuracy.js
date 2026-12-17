@@ -1,5 +1,5 @@
 /* Kessler - "How often is Kessler right?" on the Watch page: what the accuracy
-   tests measured (GET /validation, written by scripts/validation). Six figures,
+   tests measured (GET /validation, written by scripts/validation). The figures,
    then every table behind them. A report the server doesn't have is left out. */
 'use strict';
 
@@ -24,7 +24,7 @@
     level: 'Risk level', event: 'Event number', orbit: 'Orbit change', name: 'Satellite name',
   };
 
-  /* --- the six figures ------------------------------------------------------- */
+  /* --- the figures ----------------------------------------------------------- */
 
   function tiles(r) {
     const out = [];
@@ -42,6 +42,11 @@
       const w = r.official_warnings;
       add(pct(w.found, w.compared, 0), 'of official U.S. collision warnings were found',
         `Kessler found ${n(w.found)} of ${n(w.compared)} on its own. It was typically ${w.time_error_s.median} seconds and ${n(w.miss_error_m.median)} meters off.`);
+    }
+    if (r.socrates) {
+      const s = r.socrates;
+      add(`${n(s.found)} of ${n(s.pairs)}`, 'close approaches listed by the standard tool were found',
+        `CelesTrak lists them with STK, the commercial tool operators use. On the same orbits Kessler found each one at the same moment, within ${n(Math.ceil(s.miss_difference_m.p99))} meters.`);
     }
     if (r.approaches) {
       const v = r.approaches.station_visits;
@@ -104,6 +109,21 @@
           Object.entries(w.found_percent_by_km).map(([km, share]) => [`${km} km`, `${share.toFixed(1)}%`])),
         w.measured_at));
     }
+    if (r.socrates) {
+      const s = r.socrates;
+      out.push(block('Next to the standard tool',
+        `CelesTrak runs STK over the public catalog and lists every pass under ${n(s.within_km)} km in the coming week (SOCRATES Plus, ${n(s.listed_passes)} passes). Kessler screened the same week with the ${n(s.objects_with_the_same_orbit)} objects for which it had stored the very same orbit data. This shows the search and the orbit math are right. Whether public orbit data is good enough is what the official warnings measure.`,
+        table([txt('Compared'), num('Result')], [
+          ['Pairs in the SOCRATES list', n(s.pairs)],
+          ['Found by Kessler', `${n(s.found)} <span class="dim">(${pct(s.found, s.pairs, 1)})</span>`],
+          ['Difference in time, typical', `${s.time_difference_s.median.toFixed(3)} s`],
+          ['Difference in time, worst 1%', `${s.time_difference_s.p99.toFixed(3)} s`],
+          ['Difference in miss distance, typical', `${s.miss_difference_m.median} m`],
+          ['Difference in miss distance, worst 1%', `${s.miss_difference_m.p99} m`],
+          ['Kessler’s pairs with one working satellite', n(s.kessler_pairs_with_one_working_satellite)],
+          ['Missing from the SOCRATES list', n(s.not_listed)],
+        ]), s.measured_at));
+    }
     if (r.approaches) {
       const v = r.approaches.station_visits;
       const late = (x) => {
@@ -142,8 +162,8 @@
     const figures = tiles(reports);
     if (!figures.length) return;
     document.getElementById('score').innerHTML =
-      `<dl class="score">${figures.map((t) =>
-        `<div class="score__tile"><dd class="score__fig">${t.figure}</dd><dt>${t.title}</dt><dd class="score__txt">${t.text}</dd></div>`).join('')}</dl>` +
+      `<dl class="score">${figures.map((t, i) =>
+        `<div class="score__tile${i === 0 && figures.length % 3 === 1 ? ' score__tile--lead' : ''}"><dd class="score__fig">${t.figure}</dd><dt>${t.title}</dt><dd class="score__txt">${t.text}</dd></div>`).join('')}</dl>` +
       `<details class="score__more"><summary>See how each number was measured</summary><div class="acc-grid">${blocks(reports).join('')}</div></details>`;
     document.getElementById('accuracy').hidden = false;
   }

@@ -6,6 +6,7 @@ Serves reports/validation/<name>.json, written by scripts/validation/<name>.py:
     approaches         the approach rule on all stored history, on known
                        space-station arrivals, and on the archived cases
     official_warnings  Kessler's screening next to official U.S. warnings
+    socrates           Kessler's screening next to STK's, on the same orbits
     steering           dead objects mistaken for ones that can steer
 
 Each report says when it was measured. A missing or unreadable one is left out.
@@ -18,7 +19,7 @@ from backend.app import config
 
 router = APIRouter()
 
-NAMES = ("ai_logs", "approaches", "official_warnings", "steering")
+NAMES = ("ai_logs", "approaches", "official_warnings", "socrates", "steering")
 
 
 def reports() -> dict[str, dict]:
