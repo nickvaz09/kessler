@@ -300,7 +300,7 @@ def screen(conn, primary_norad_ids: set[int], window_hours=None, threshold_km=No
 # sorts the primaries by height, cuts them into groups, hands each group only
 # the objects that reach its heights, and runs the groups side by side. Every
 # group still goes through screen() above, so the events are the same ones
-# (backend/tests/test_screening_groups.py, scripts/validation/screening.py).
+# (backend/tests/test_watchlist.py, scripts/validation/screening.py).
 
 GROUP_MAX = 40                  # primaries per group
 GROUP_SPAN_KM = 60.0            # a group's height range, unless one orbit is wider
