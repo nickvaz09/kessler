@@ -7,9 +7,10 @@
   <script>document.documentElement.classList.add('ab-js');</script>
   <meta name="theme-color" content="#000000">
   <title>Kessler · About</title>
-  <meta name="description" content="Kessler is mission control for everyone else: collision-risk monitoring for university CubeSat teams and smallsat startups.">
+  <meta name="description" content="Kessler watches the sky for teams without a control room. It finds close passes and satellites that move in next to others, and it checks every number its AI writes.">
   <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="%239aa8b8" stroke-width="1.4"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="%235c6875" stroke-width="1.4"/></g><circle cx="12" cy="12" r="1.3" fill="%239aa8b8"/><circle cx="19.2" cy="13.8" r="0.95" fill="%23dbe2ea"/></svg>'>
   <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/watchkit.css">
   <link rel="stylesheet" href="css/pages/about.css">
   <link rel="stylesheet" href="css/assistant.css">
 </head>
@@ -40,8 +41,8 @@
   <section class="ab-hero" aria-labelledby="hero-title">
     <div class="ab-hero__copy">
       <h1 class="ab-hero__title" id="hero-title">Mission control<br>for everyone else.</h1>
-      <p class="ab-hero__lede">Kessler watches the sky for university CubeSat teams and smallsat startups.
-        It screens your satellite against every tracked object, scores the risk, and tells you in plain language what needs attention.</p>
+      <p class="ab-hero__lede">Kessler finds the passes that are too close, and the satellites that quietly move in next to someone else’s.
+        An AI writes up what matters. Then a program checks every number it wrote.</p>
       <div class="ab-hero__cta">
         <a class="btn btn--primary btn--lg" href="/start.html">Protect a satellite</a>
         <a class="btn btn--ghost btn--lg" href="/">See the live overview <span aria-hidden="true">›</span></a>
@@ -56,7 +57,7 @@
   <section class="ab-sec ab-problem" aria-labelledby="problem-title">
     <div class="ab-inner">
       <h2 class="ab-title ab-reveal" id="problem-title">The sky is crowded.<br><span class="ab-title__dim">Small teams fly alone.</span></h2>
-      <p class="ab-lede ab-reveal">Large operators have people watching conjunction warnings around the clock.
+      <p class="ab-lede ab-reveal">Large operators have people watching collision warnings around the clock.
         A university team has a handful of students, a ground station and a semester. Here is what this Kessler server is watching right now.</p>
 
       <div class="ab-live ab-reveal" id="live">
@@ -74,7 +75,7 @@
           </div>
           <div class="ab-num">
             <div class="ab-num__value tnum" id="n-attn" data-count>—</div>
-            <div class="ab-num__label">flagged for attention</div>
+            <div class="ab-num__label">critical ones that someone can still act on</div>
           </div>
         </div>
         <p class="ab-live__note" id="live-note" hidden></p>
@@ -82,26 +83,41 @@
     </div>
   </section>
 
+  <!-- Approach watch (the archived case, replayed by the live rule) ------------ -->
+  <section class="ab-sec" id="approach" aria-labelledby="ap-title">
+    <div class="ab-inner">
+      <h2 class="ab-title ab-reveal" id="ap-title">Someone moved in next door.<br><span class="ab-title__dim">Who noticed?</span></h2>
+      <p class="ab-lede ab-reveal">In October 2026 a Russian satellite dropped into the orbit of a radar satellite registered in the United States, and flew within a kilometer of it.
+        Collision screening is built for objects that cross at high speed. It isn’t built for a neighbor that stays.</p>
+      <figure class="ab-case ab-reveal" id="case" hidden>
+        <figcaption id="case-cap"></figcaption>
+        <div id="case-chart"></div>
+        <p class="ab-case__note" id="case-note"></p>
+      </figure>
+      <p class="ab-reveal"><a class="ab-link" href="/watch.html#approaches">See the approach watch <span aria-hidden="true">›</span></a></p>
+    </div>
+  </section>
+
   <!-- How it works ------------------------------------------------------------ -->
   <section class="ab-sec" aria-labelledby="how-title">
     <div class="ab-inner">
-      <h2 class="ab-title ab-reveal" id="how-title">From raw orbits to a clear answer.</h2>
+      <h2 class="ab-title ab-reveal" id="how-title">From raw orbits<br>to a checked answer.</h2>
       <ol class="ab-flow">
         <li class="ab-flow__step ab-reveal" style="--d:0ms">
           <div class="ab-flow__vis">
             <svg viewBox="0 0 120 72" aria-hidden="true"><g class="v-line"><path d="M14 20h92M14 32h78M14 44h92M14 56h60"/></g><path class="v-acc" d="M14 20h34"/></svg>
           </div>
           <span class="ab-flow__n">1</span>
-          <h3>Ingest</h3>
-          <p>Pulls public element sets from CelesTrak and Space-Track, plus conjunction messages when Space-Track has them.</p>
+          <h3>Collect</h3>
+          <p>Downloads public orbits from CelesTrak and Space-Track, and official collision warnings when there are any.</p>
         </li>
         <li class="ab-flow__step ab-reveal" style="--d:80ms">
           <div class="ab-flow__vis">
             <svg viewBox="0 0 120 72" aria-hidden="true"><g class="v-line"><ellipse cx="60" cy="36" rx="46" ry="15" transform="rotate(-14 60 36)"/><ellipse cx="60" cy="36" rx="46" ry="15" transform="rotate(22 60 36)"/></g><circle class="v-acc-fill" cx="101.2" cy="32.92" r="4"/><circle class="v-fill" cx="100.37" cy="44.79" r="3"/></svg>
           </div>
           <span class="ab-flow__n">2</span>
-          <h3>Screen</h3>
-          <p>Propagates every orbit with SGP4 across the next 72 hours and finds each pass closer than 15 km. When a solar storm swells the upper atmosphere, it widens each prediction by how far the extra drag can push it.</p>
+          <h3>Find</h3>
+          <p>Looks 72 hours ahead for passes closer than 15 km, and checks every orbit change for a satellite moving in on another.</p>
         </li>
         <li class="ab-flow__step ab-reveal" style="--d:160ms">
           <div class="ab-flow__vis">
@@ -109,25 +125,39 @@
           </div>
           <span class="ab-flow__n">3</span>
           <h3>Score</h3>
-          <p>Estimates collision probability, then VIGIL, a model trained on ESA conjunction data, predicts where the risk is heading.</p>
+          <p>Estimates the collision chance. Then VIGIL, a model trained on ESA data, predicts where it is heading.</p>
         </li>
         <li class="ab-flow__step ab-reveal" style="--d:240ms">
           <div class="ab-flow__vis">
             <svg viewBox="0 0 120 72" aria-hidden="true"><g class="v-line"><path d="M20 16h80a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8H48l-14 11V52H20a8 8 0 0 1-8-8V24a8 8 0 0 1 8-8z"/></g><path class="v-acc" d="M26 30h50"/><path class="v-soft" d="M26 40h36"/></svg>
           </div>
           <span class="ab-flow__n">4</span>
-          <h3>Explain</h3>
-          <p>Kessler AI turns the numbers into a short brief in plain language, and names the model behind every risk claim.</p>
+          <h3>Write</h3>
+          <p>An AI reads the results and writes a short log: what moved, who can act, and what can wait.</p>
         </li>
         <li class="ab-flow__step ab-reveal" style="--d:320ms">
           <div class="ab-flow__vis">
-            <svg viewBox="0 0 120 72" aria-hidden="true"><g class="v-line"><path d="M12 50c24 0 40-4 58-18"/></g><path class="v-acc" d="M70 32c10-8 22-14 38-16"/><path class="v-acc" d="M100 11l8 5-6 7"/><circle class="v-fill" cx="70" cy="32" r="3.5"/></svg>
+            <svg viewBox="0 0 120 72" aria-hidden="true"><g class="v-line"><path d="M14 20h50M14 36h50M14 52h50"/></g><path class="v-acc" d="M80 20l5 5 10-11M80 36l5 5 10-11M80 52l5 5 10-11"/></svg>
           </div>
           <span class="ab-flow__n">5</span>
-          <h3>Act</h3>
-          <p>Replay the encounter in the simulator, try a what-if burn, and keep your satellites on watch.</p>
+          <h3>Check</h3>
+          <p>A program looks up each statement in the database. Mistakes go back to the AI. What nobody can check is marked.</p>
         </li>
       </ol>
+    </div>
+  </section>
+
+  <!-- The checked log (live: the latest one on this server) ---------------------- -->
+  <section class="ab-sec" id="checked" aria-labelledby="ck-title">
+    <div class="ab-inner">
+      <h2 class="ab-title ab-reveal" id="ck-title">An AI that gets checked.</h2>
+      <p class="ab-lede ab-reveal">AI can sound sure and be wrong. So Kessler looks up every number, name and time before a log is saved. Select anything underlined to see the record behind it.</p>
+      <div class="ab-log ab-reveal" id="log" hidden>
+        <div class="ab-log__hd"><span>Latest log</span><span id="log-badge"></span><span class="ab-log__when" id="log-when"></span></div>
+        <div class="log" id="log-body"></div>
+      </div>
+      <dl class="ab-proof ab-reveal" id="proof" hidden></dl>
+      <p class="ab-reveal"><a class="ab-link" href="/watch.html#accuracy">See how often Kessler is right <span aria-hidden="true">›</span></a></p>
     </div>
   </section>
 
@@ -136,8 +166,8 @@
     <div class="ab-inner ab-split">
       <div>
         <h2 class="ab-title ab-reveal" id="vigil-title">A model that has to beat the obvious answer.</h2>
-        <p class="ab-lede ab-reveal">The hardest baseline in conjunction forecasting is simply assuming the latest risk stays the same.
-          VIGIL only ships if it beats that carry-forward baseline on held-out events, and every prediction records the model version that made it.</p>
+        <p class="ab-lede ab-reveal">The hardest thing to beat in collision forecasting is a simple guess: the risk stays what it is now.
+          VIGIL’s predictions are closer to what happened, on real events it never trained on.</p>
         <p class="ab-reveal"><a class="ab-link" href="/model.html">Read the model card <span aria-hidden="true">›</span></a></p>
       </div>
       <figure class="vg ab-reveal" id="vigil">
@@ -149,26 +179,25 @@
   <!-- Kessler AI --------------------------------------------------------------- -->
   <section class="ab-sec ab-ai" aria-labelledby="ai-title">
     <div class="ab-inner">
-      <h2 class="ab-title ab-reveal" id="ai-title">Ask a question.<br><span class="ab-title__dim">It works the console for you.</span></h2>
+      <h2 class="ab-title ab-reveal" id="ai-title">Ask a question.<br><span class="ab-title__dim">It finds the answer for you.</span></h2>
       <div class="ab-ai__grid">
         <div class="ab-ai__point ab-reveal" style="--d:0ms">
-          <div class="ab-ai__big tnum" id="ai-tools">25</div>
+          <div class="ab-ai__big tnum" id="ai-tools">29</div>
           <h3>tools</h3>
-          <p>From searching the catalog and explaining a risk score to optimizing a maneuver and writing a printable report.</p>
+          <p>It can search the catalog, explain a risk score, plan a maneuver and write a printable report.</p>
         </div>
         <div class="ab-ai__point ab-reveal" style="--d:90ms">
           <div class="ab-ai__icon" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 10v6l4 3"/></svg></div>
           <h3>Answers from live data</h3>
-          <p>It is built to fetch every number it states from this server, and its risk claims carry the model version that produced them.</p>
+          <p>It looks things up on this server instead of answering from memory, and says which model made each prediction.</p>
         </div>
         <div class="ab-ai__point ab-reveal" style="--d:180ms">
           <div class="ab-ai__icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="16" rx="3"/><path d="M13 27h6M16 23v4"/><path d="M12 15l3 3 5-6"/></svg></div>
-          <h3>Drives the interface</h3>
-          <p>It can open the simulator, select objects on the globe, filter the tables and fill in forms while you watch.</p>
+          <h3>Shows you, too</h3>
+          <p>It can open the simulator, find objects on the globe, filter the tables and fill in forms while you watch.</p>
         </div>
       </div>
-      <ul class="ab-tools ab-reveal" id="tool-list" aria-label="Kessler AI tools"></ul>
-      <p class="ab-fine ab-reveal">Runs on Anthropic’s Claude on the server. Without an API key, every other part of Kessler still works.</p>
+      <p class="ab-fine ab-reveal">The assistant runs on Anthropic’s Claude. Without it, every other part of Kessler still works.</p>
     </div>
   </section>
 
@@ -178,7 +207,7 @@
       <a class="ab-tm ab-reveal" href="/replay.html">
         <div class="ab-tm__copy">
           <h2 class="ab-tm__title" id="tm-title">Go back to the moment it happened.</h2>
-          <p class="ab-tm__lede">Replay encounters minute by minute and watch the risk evolve. Reconstructed scenarios are always labeled as reconstructions, with their sources.</p>
+          <p class="ab-tm__lede">In 2009 two satellites collided over Siberia. Replay it minute by minute, and see what Kessler would have said three days before.</p>
           <span class="ab-link">Open Time Machine <span aria-hidden="true">›</span></span>
         </div>
         <div class="ab-tm__vis" aria-hidden="true">
@@ -200,15 +229,15 @@
   <!-- Honest by design ------------------------------------------------------ -->
   <section class="ab-sec" aria-labelledby="honest-title">
     <div class="ab-inner">
-      <h2 class="ab-title ab-reveal" id="honest-title">Never a false all-clear.</h2>
-      <p class="ab-lede ab-reveal">A safety tool that guesses is worse than none. These rules hold on every screen.</p>
+      <h2 class="ab-title ab-reveal" id="honest-title">It says what<br>it doesn’t know.</h2>
+      <p class="ab-lede ab-reveal">A safety tool that only sounds sure can do harm. These rules hold on every page.</p>
       <div class="ab-rules">
-        <div class="ab-rule ab-reveal" style="--d:0ms"><h3>No invented numbers</h3><p>Every figure on screen comes from the backend or a documented constant.</p></div>
-        <div class="ab-rule ab-reveal" style="--d:60ms"><h3>Failures are loud</h3><p>If a catalog refresh fails or data is missing, Kessler says so instead of showing an empty, calm board.</p></div>
-        <div class="ab-rule ab-reveal" style="--d:120ms"><h3>Every risk claim is traceable</h3><p>Predictions are stored with the model version that produced them.</p></div>
-        <div class="ab-rule ab-reveal" style="--d:180ms"><h3>Estimates say so</h3><p>Screening probability assumes TLE-class uncertainty and is labeled that way. A solar storm widens that uncertainty and never lowers a risk level. Operator covariance is used when Space-Track provides it.</p></div>
-        <div class="ab-rule ab-reveal" style="--d:240ms"><h3>Demo data is flagged</h3><p>Synthetic message sequences used for trend charts are stored separately and marked in the interface.</p></div>
-        <div class="ab-rule ab-reveal" style="--d:300ms"><h3>Your satellites stay yours</h3><p>Objects you add live in your fleet and are screened on demand. They never enter the public catalog or its event tables.</p></div>
+        <div class="ab-rule ab-reveal" style="--d:0ms"><h3>No unchecked numbers in a log</h3><p>Each one is looked up, or marked as something Kessler has no record for.</p></div>
+        <div class="ab-rule ab-reveal" style="--d:60ms"><h3>Failures are loud</h3><p>If an update fails or data is old, Kessler says so instead of showing a calm, empty page.</p></div>
+        <div class="ab-rule ab-reveal" style="--d:120ms"><h3>It says what moved, not why</h3><p>Orbit data shows where a satellite went. It can’t show what its operator wants, so Kessler never guesses.</p></div>
+        <div class="ab-rule ab-reveal" style="--d:180ms"><h3>Estimates say so</h3><p>Public orbits are good to about a kilometer, so a collision chance made from them is an estimate, and labeled as one. A solar storm makes it less certain, never safer.</p></div>
+        <div class="ab-rule ab-reveal" style="--d:240ms"><h3>Replays say they are replays</h3><p>They only use orbits that were public at the time. When a rule is newer than the event, the page says so.</p></div>
+        <div class="ab-rule ab-reveal" style="--d:300ms"><h3>Your satellites stay yours</h3><p>Objects you add stay in your fleet. They never enter the public catalog.</p></div>
       </div>
     </div>
   </section>
@@ -216,19 +245,19 @@
   <!-- Who it's for ------------------------------------------------------------ -->
   <section class="ab-sec" aria-labelledby="who-title">
     <div class="ab-inner">
-      <h2 class="ab-title ab-reveal" id="who-title">Built for teams without a control room.</h2>
+      <h2 class="ab-title ab-reveal" id="who-title">Built for teams<br>without a control room.</h2>
       <div class="ab-who">
         <div class="ab-who__card ab-reveal" style="--d:0ms">
           <h3>University CubeSat teams</h3>
-          <p>Paste your TLE or find your satellite, get a one-sentence verdict, and a brief you can forward to your advisor.</p>
+          <p>Find your satellite, get a one-sentence answer, and a brief you can send to your advisor.</p>
         </div>
         <div class="ab-who__card ab-reveal" style="--d:90ms">
           <h3>Smallsat startups</h3>
-          <p>Keep a fleet on watch, see what changed since the last refresh, and plan a what-if burn before you call anyone.</p>
+          <p>Keep a fleet on watch, see what changed since the last update, and try out a maneuver before you call anyone.</p>
         </div>
         <div class="ab-who__card ab-reveal" style="--d:180ms">
           <h3>Students and the curious</h3>
-          <p>Explore the live globe, replay encounters, and see how orbital risk is actually estimated, caveats included.</p>
+          <p>Explore the live globe, replay real events, and see how the risk is worked out, limits included.</p>
         </div>
       </div>
     </div>
@@ -244,9 +273,9 @@
     <div>
       <h4>Data</h4>
       <ul>
-        <li><a href="https://celestrak.org" rel="noopener">CelesTrak</a> — public element sets</li>
-        <li><a href="https://www.space-track.org" rel="noopener">Space-Track.org</a> — catalog and conjunction messages</li>
-        <li><a href="https://zenodo.org/record/4463683" rel="noopener">ESA Kelvins</a> — collision avoidance challenge dataset</li>
+        <li><a href="https://celestrak.org" rel="noopener">CelesTrak</a>: public orbits and the satellite register</li>
+        <li><a href="https://www.space-track.org" rel="noopener">Space-Track.org</a>: catalog, orbit history and collision warnings</li>
+        <li><a href="https://zenodo.org/record/4463683" rel="noopener">ESA Kelvins</a>: the data VIGIL learned from</li>
         <li>Natural Earth coastlines · NASA Blue Marble and Black Marble imagery</li>
       </ul>
     </div>
@@ -260,6 +289,7 @@
 <script src="js/theme.js"></script>
 <script src="js/format.js"></script>
 <script src="js/api.js"></script>
+<script src="js/watchkit.js"></script>
 <script src="js/about.js"></script>
 <script src="js/assistant.js"></script>
 </body>

@@ -7,10 +7,13 @@
      tokens, re-read on KTheme.onChange.
    - The problem: live numbers from GET /status with honest empty / failed /
      stale / offline states - never a number the server did not produce.
-   - VIGIL: held-out metrics from GET /model/card, with the own-split caveat;
-     the heuristic fallback is said out loud.
-   - Kessler AI: the tool names are a documented constant mirrored from
-     backend/app/assistant/tools.py (TOOLS); refreshed from GET /assistant/tools.
+   - VIGIL: the held-out error from GET /model/card, with the own-split
+     caveat; the heuristic fallback is said out loud.
+   - Approach watch: the archived COSMOS 2612 case (GET /approaches/cases),
+     replayed by the live rule; the chart is watchkit.js.
+   - The checked log: the latest entry of GET /watchlog with its marks, and
+     the audit totals of GET /validation.
+   - Kessler AI: the tool count comes from GET /assistant/tools.
    - Scroll reveals via IntersectionObserver; prefers-reduced-motion shows
      everything at once and draws a still globe. */
 'use strict';
@@ -20,20 +23,6 @@
   const nf = (n) => Number(n).toLocaleString('en-US');
   const esc = FMT.esc;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* backend/app/assistant/tools.py TOOLS, in order. UI-action tools drive
-     the interface; the rest read data or run analyses. */
-  const AI_TOOLS = [
-    'get_status', 'list_conjunctions', 'get_conjunction', 'get_object', 'search_objects',
-    'get_risk', 'explain_risk', 'run_pipeline_refresh', 'get_changes', 'get_anomalies',
-    'get_passes', 'simulate_maneuver', 'optimize_maneuver', 'plan_avoidance', 'list_user_objects',
-    'screen_user_object', 'navigate_user', 'select_on_globe', 'set_globe_filter',
-    'set_globe_speed', 'set_table_filter', 'fill_field', 'show_trajectory',
-    'show_encounter', 'open_simulator', 'create_report',
-  ];
-  const UI_TOOLS = new Set(['navigate_user', 'select_on_globe', 'set_globe_filter',
-    'set_globe_speed', 'set_table_filter', 'fill_field', 'show_trajectory',
-    'show_encounter', 'open_simulator']);
 
   FMT.startUtcClock($('utc-clock'));
 
@@ -117,11 +106,10 @@
       (ageH > 6 && !st.last_run_error ? ' · not recently refreshed' : '');
     if (st.has_demo_data) notes.push('This server also holds labeled demo message sequences used for trend charts; the counts above come from screening, not from those sequences.');
     setNote(notes.join(' '));
-    const attn = (st.elevated_count || 0) + (st.critical_count || 0);
     const fill = () => {
       countUp(nums.catalog, st.catalog_size);
       countUp(nums.active, st.active_conjunctions || 0);
-      countUp(nums.attn, attn);
+      countUp(nums.attn, st.critical_actionable || 0);
     };
     if (live.classList.contains('is-in') || reduce || !revealIo) fill();
     else onReveal(live, fill);
@@ -129,9 +117,6 @@
 
   /* --- VIGIL (/model/card) ---------------------------------------------------------- */
 
-  /* VIGIL: the share of the carry-forward baseline's error the model
-     removes, as columns rising from that baseline (the win points up; lower-
-     is-better error bars were misread). Data comes live from /model/card. */
   async function loadVigil() {
     const fig = $('vigil');
     const body = $('vigil-body');
@@ -152,27 +137,22 @@
       return;
     }
     const cut = (mine, base) => (1 - mine / base) * 100;
-    const cols = [{ name: 'All held-out events', n: m.n_test, gain: cut(m.mse_test_all, m.baseline_mse_all) }];
-    if (pos(m.mse_test_high_risk) && pos(m.baseline_mse_high_risk)) {
-      cols.push({ name: 'High-risk events', n: m.n_test_high_risk,
-                  gain: cut(m.mse_test_high_risk, m.baseline_mse_high_risk) });
-    }
-    const top = Math.max(...cols.map((c) => c.gain), 1);
-    const pct = (g) => (g <= 0.5 ? '±0%' : `${g < 10 ? g.toFixed(1) : Math.round(g)}%`);
+    /* two bars from zero: the error of the simple guess and of VIGIL */
+    const gain = cut(m.mse_test_all, m.baseline_mse_all);
+    const rows = [['The risk stays what it is', m.baseline_mse_all, ''],
+      [mc.version || 'VIGIL', m.mse_test_all, ' is-mine']];
     body.innerHTML =
-      `<div class="vg-plot" role="img" aria-label="${esc(cols.map((c) => `${c.name}: ${pct(c.gain)} less error than carry-forward`).join('; '))}">` +
-      cols.map((c, i) => `<div class="vg-col${c.gain <= 0.5 ? ' is-flat' : ''}"><span class="vg-val">${pct(c.gain)}</span>` +
-        `<span class="vg-bar" style="--d:${150 + i * 180}ms" data-h="${Math.max(0, c.gain / top * 78).toFixed(1)}"></span></div>`).join('') +
-      '</div>' +
-      '<div class="vg-zero"><span>Carry-forward baseline</span><span>less error ↑</span></div>' +
-      '<div class="vg-labels">' + cols.map((c) =>
-        `<span>${esc(c.name)}${c.n ? `<small>${nf(c.n)} events</small>` : ''}</span>`).join('') + '</div>' +
-      `<p class="vg-cap"><strong>${esc(mc.version || 'VIGIL')}</strong>` +
-      `${mc.trained_at ? ` · trained ${esc(String(mc.trained_at).slice(0, 10))}` : ''}` +
-      ' · prediction error removed vs. carry-forward</p>' +
-      '<p class="vg-note">Mean squared error of the predicted final risk (log<sub>10</sub>), measured on our own held-out split of the ESA Kelvins training data' +
-      `${m.n_test && m.n_events ? ` (${nf(m.n_test)} of ${nf(m.n_events)} events)` : ''}, not the competition’s hidden test set.</p>`;
-    const grow = () => body.querySelectorAll('.vg-bar').forEach((b) => { b.style.height = `${b.dataset.h}%`; });
+      `<div class="vg-big">${gain > 0.5 ? `${Math.round(gain)}%` : '±0%'}</div>` +
+      '<p class="vg-sub">less error than the simple guess</p>' +
+      rows.map(([name, v, cls]) =>
+        `<div class="vg-row${cls}"><span>${esc(name)}</span><b>${v.toFixed(1)}</b>` +
+        `<div class="vg-track"><i class="vg-bar" data-w="${(100 * v / m.baseline_mse_all).toFixed(1)}"></i></div></div>`).join('') +
+      '<p class="vg-note">Average squared error of the predicted final risk, on a power-of-ten scale. ' +
+      `Tested on ${nf(m.n_test)} of ${nf(m.n_events)} events in ESA’s data, held out of training.` +
+      (pos(m.mse_test_high_risk) && pos(m.baseline_mse_high_risk)
+        ? ` On the ${nf(m.n_test_high_risk)} high-risk ones the gain is smaller: ${Math.round(cut(m.mse_test_high_risk, m.baseline_mse_high_risk))}%.` : '') +
+      ' This is Kessler’s own split, not ESA’s hidden test.</p>';
+    const grow = () => body.querySelectorAll('.vg-bar').forEach((b) => { b.style.width = `${b.dataset.w}%`; });
     if (fig.classList.contains('is-in') || reduce || !revealIo) requestAnimationFrame(grow);
     else onReveal(fig, grow);
   }
@@ -235,20 +215,67 @@
     });
   }
 
+  /* --- approach watch: the archived case, replayed ---------------------------------- */
+
+  async function loadCase() {
+    const res = await fetch('/approaches/cases/cosmos-2612', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return;
+    const c = await res.json();
+    const close = c.alerts.find((a) => a.kind === 'alongside' && a.mover.name === c.mover.name);
+    const early = c.alerts.find((a) => a.kind === 'plane' && a.mover.name === c.mover.name);
+    const days = (iso) => (Date.parse(c.closest.at) - Date.parse(iso)) / 86400000;
+    $('case').hidden = false;
+    $('case-cap').textContent = `Distance between ${c.mover.name} and ${c.target.name}`;
+    KWatch.distanceChart($('case-chart'), {
+      points: c.close_up, stepHours: 1.6, height: 300,
+      name: `Distance between ${c.mover.name} and ${c.target.name} during the final approach`,
+      marks: [
+        ...(close ? [{ at: close.known_at, label: 'Kessler’s alert', tone: 'alert' }] : []),
+        { at: c.closest.at, label: `Nearest pass, ${KWatch.kmText(c.closest.km)}` },
+      ],
+    });
+    $('case-note').textContent =
+      `Replayed with Kessler’s rule, using only orbits that were public at each moment${close ? `: the alert comes ${days(close.known_at).toFixed(1)} days before the nearest pass.` : '.'}` +
+      (early ? ` An earlier sign, the turn into the same orbital plane, came ${Math.round(days(early.known_at))} days before. Kessler watches for that too, with a rule added after studying this case.` : '');
+  }
+
+  /* --- the checked log, and how often it is right ------------------------------------ */
+
+  const LOG_LINES = 5;          /* top-level bullets shown; the rest is on the Watch page */
+
+  async function loadLog() {
+    const res = await fetch('/watchlog?limit=1', { headers: { Accept: 'application/json' } });
+    const e = res.ok ? (await res.json()).entries[0] : null;
+    if (!e || !e.check || e.check.wrong) return;
+    $('log-badge').innerHTML = KWatch.badge(e.check);
+    $('log-when').textContent = FMT.when(e.created_at);
+    $('log-body').innerHTML = KWatch.renderLog(e.summary_md, e.check);
+    $('log-body').querySelectorAll(':scope > ul > li').forEach((li, i) => { if (i >= LOG_LINES) li.remove(); });
+    KWatch.wireChecks($('log-body'), () => e.check);
+    $('log').hidden = false;
+  }
+
+  async function loadProof() {
+    const res = await fetch('/validation', { headers: { Accept: 'application/json' } });
+    const logs = res.ok ? (await res.json()).reports.ai_logs : null;
+    if (!logs) return;
+    const a = logs.audit;
+    const p = logs.planted_errors;
+    const pct = (x, of, d) => `${((100 * x) / of).toFixed(d)}%`;
+    $('proof').innerHTML = [
+      [pct(a.statements - a.wrong, a.statements, 1), `of ${nf(a.statements)} checked statements in its first ${nf(a.logs)} logs were right`],
+      [nf(a.wrong), 'were wrong. Most came from two bugs in Kessler’s own tools. The check found them.'],
+      [pct(p.caught, p.planted, 0), `of ${nf(p.planted)} mistakes planted on purpose were caught`],
+    ].map(([big, text]) => `<div><dd>${big}</dd><dt>${text}</dt></div>`).join('');
+    $('proof').hidden = false;
+  }
+
   /* --- Kessler AI tools ---------------------------------------------------------------- */
 
-  function renderTools() {
-    $('ai-tools').textContent = String(AI_TOOLS.length);
-    /* the live catalog wins over the bundled copy when the server answers */
+  function loadToolCount() {
     fetch('/assistant/tools').then((r) => (r.ok ? r.json() : null)).then((cat) => {
-      if (!cat || !Array.isArray(cat.items) || !cat.items.length) return;
-      $('ai-tools').textContent = String(cat.count);
-      $('tool-list').innerHTML = cat.items.map((t) =>
-        `<li${t.family === 'ui' ? ' class="is-ui"' : ''} title="${esc(t.summary || '')}">${esc(t.name)}</li>`).join('') +
-        '<li class="ab-tools__legend" aria-hidden="true">Highlighted: the tools that drive the interface.</li>';
-    }).catch(() => { /* keep the bundled list */ });
-    $('tool-list').innerHTML = AI_TOOLS.map((t) => `<li${UI_TOOLS.has(t) ? ' class="is-ui"' : ''}>${esc(t)}</li>`).join('') +
-      '<li class="ab-tools__legend" aria-hidden="true">Highlighted: the tools that drive the interface.</li>';
+      if (cat && cat.count) $('ai-tools').textContent = String(cat.count);
+    }).catch(() => { /* keep the number in the page */ });
   }
 
   /* --- Time Machine teaser animation starts when visible ------------------------------ */
@@ -596,10 +623,11 @@
 
   /* --- boot ----------------------------------------------------------------------------- */
 
-  renderTools();
+  loadToolCount();
   observeAll();
   globe.init();
   loadLive();
   loadVigil();
+  for (const load of [loadCase, loadLog, loadProof]) load().catch(() => { /* that part stays hidden */ });
   tmScene();
 })();
