@@ -1271,7 +1271,7 @@ const KSim = (() => {
     const resp = await applyManeuver();
     if (!refs || !refs.planApply) return resp;
     refs.planApply.disabled = false;
-    refs.planApply.textContent = resp ? 'Applied — replaying' : 'Apply to simulation';
+    refs.planApply.textContent = resp ? 'Applied. Replaying' : 'Apply to simulation';
     if (resp) {
       if (sim.view !== 'rel') setView('rel');
       setZoomMode('AUTO');

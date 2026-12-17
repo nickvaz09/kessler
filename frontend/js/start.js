@@ -824,7 +824,7 @@
     if (run.tleAgeDays != null && run.tleAgeDays > MAX_TLE_AGE_DAYS) {
       doubts.push(`your element set is ${nf(Math.round(run.tleAgeDays))} days old`);
     }
-    if (run.item.perigee_km == null) doubts.push('we could not derive an orbit from the element set');
+    if (run.item.perigee_km == null) doubts.push('no orbit could be worked out from your element set');
     /* screening only covers catalog objects with apogee below 3,000 km -
        above that band an empty result says nothing about your neighbours */
     if (run.item.apogee_km != null && run.item.apogee_km > LEO_SCREEN_MAX_KM) {
@@ -1115,7 +1115,7 @@
         off.innerHTML =
           '<p><strong>Kessler AI isn’t switched on for this server.</strong> It needs an Anthropic API key in the server environment ' +
           '(<code>ANTHROPIC_API_KEY</code>), then a restart.</p>' +
-          '<p style="margin-top:8px">Everything above — the screen, the numbers and the verdict — comes straight from Kessler and works without it.</p>';
+          '<p style="margin-top:8px">Everything above (the screen, the numbers and the verdict) comes straight from Kessler and works without it.</p>';
       } else {
         meta.textContent = 'Unavailable';
         off.innerHTML = `<p><strong>Kessler AI couldn’t answer just now.</strong> ${esc(err.status ? `${err.status}: ${err.detail}` : 'The server did not answer.')}</p>` +

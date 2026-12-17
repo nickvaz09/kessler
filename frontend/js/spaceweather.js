@@ -172,7 +172,7 @@
       `<div class="sw-fact${hot ? ' is-hot' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd><span>${esc(sub)}</span></div>`).join('');
     els.kpchart.innerHTML = kpChart();
     renderWidened();
-    const stale = sum.stale ? ' · <span class="sw-stale">delayed — NOAA feeds slow</span>' : '';
+    const stale = sum.stale ? ' · <span class="sw-stale">delayed: NOAA feeds are slow</span>' : '';
     els.src.innerHTML = `NOAA SWPC · NASA/NRL MSIS 2.1 · ${esc(relTime(sum.updated))}${stale}`;
     drawPoles();
   }

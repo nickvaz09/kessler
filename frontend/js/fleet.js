@@ -347,7 +347,7 @@
     }
     if (lines.length !== 2) {
       showAddError(lines.length < 2
-        ? 'Paste both lines of the TLE — line 1 and line 2.'
+        ? 'Paste both lines of the TLE: line 1 and line 2.'
         : 'That looks like more than one TLE. Paste just the two lines for one satellite.');
       els.addTle.focus();
       return;

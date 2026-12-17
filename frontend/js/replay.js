@@ -1161,7 +1161,7 @@
     const model = esc(D.deb ? D.deb.model : 'illustrative model');
     const orbits = scn.provenance === 'archived'
       ? 'Orbits: archived Space-Track element sets.'
-      : `Orbits reconstructed from published parameters (${src}); they are built to meet at the published point, so the near-zero miss distance is by construction — replay archived TLEs for the true forecast.`;
+      : `Orbits reconstructed from published parameters (${src}); they are built to meet at the published point, so the near-zero miss distance is by construction. Replay the archived orbit data for the true forecast.`;
     if (ch === 0) {
       return {
         date: `${fmtDate(D.runAtMs, true)}, ${fmtClock(D.runAtMs)} UTC`,
@@ -1646,7 +1646,7 @@
     $('tm-note-screen-meta').textContent = `${m.window_hours} h window · ${m.threshold_km} km threshold`;
     $('tm-note-screen').textContent = `Each screening run is replayed on an hourly cadence with only the element sets published before it, through the same screening, refinement and probability code as the live pipeline. ` + (det
       ? `The first run to see the pair was ${fmtDate(Date.parse(det.run_at), true)}, ${fmtClock(Date.parse(det.run_at))} UTC, ${det.hours_before_tca.toFixed(1)} hours before closest approach.`
-      : 'No run in the replay window flagged the pair — with these element sets, the screen would not have warned.');
+      : 'No run in the replay window flagged the pair. With this orbit data, the screening would not have warned.');
     const rows = scn.screening.history.map((h) => `<tr>
         <td>${fmtDate(Date.parse(h.run_at))}, ${fmtClock(Date.parse(h.run_at))}</td>
         <td class="num">${h.hours_before_tca != null ? `${h.hours_before_tca.toFixed(1)} h` : '—'}</td>

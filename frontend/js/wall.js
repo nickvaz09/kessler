@@ -359,8 +359,8 @@
     } catch (_) {
       /* never blank - last data stays up, footer flags the staleness */
       els.foot.textContent = lastOkIso
-        ? `Connection lost — showing data from ${lastOkIso}, retrying`
-        : 'No data yet — retrying';
+        ? `Connection lost. Showing data from ${lastOkIso}, retrying`
+        : 'No data yet. Retrying';
       els.foot.classList.add('is-stale');
     } finally {
       refreshChanges();

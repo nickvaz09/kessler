@@ -189,13 +189,13 @@
           'The satellite catalog hasn’t been ingested, so there’s nothing to screen.' +
           (st.last_run_error ? ' The last refresh failed.' : ''))
         : st.last_run_error
-          ? emptyHtml('No active alerts — but the last refresh failed',
+          ? emptyHtml('No active alerts, but the last refresh failed',
             'What you see may be out of date. Kessler will try again on the next refresh.')
           : st.snapshot
           ? emptyHtml('No active alerts in this snapshot',
             'Kessler is serving a saved offline snapshot, so this is not a live all-clear.')
           : (!st.last_ingest_at || Date.now() - Date.parse(st.last_ingest_at) > 6 * 3600e3)
-          ? emptyHtml('No active alerts — but the data is out of date',
+          ? emptyHtml('No active alerts, but the data is out of date',
             'The catalog hasn’t been refreshed in over 6 hours, so this is not a current all-clear.')
           : emptyHtml('No alerts right now',
             'Every tracked close approach is below the elevated threshold.');

@@ -1908,7 +1908,7 @@
        (or the backend predates it); heuristic label carried in the header */
     if (Array.isArray(lastAnomalies) && lastAnomalies.length) {
       html += '<div class="chg-label">Possible maneuvers</div>' +
-        '<div class="chg-note">Estimated from changes in orbital elements — a heuristic, not a confirmation.</div>' +
+        '<div class="chg-note">Estimated from changes in the orbit data. A sign, not a confirmation.</div>' +
         lastAnomalies.map(anomalyRow).join('');
     }
     els.changesBody.innerHTML = html;

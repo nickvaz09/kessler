@@ -1289,7 +1289,7 @@
       failDetail = String((err && err.message) || err || 'The watch log could not be read.');
     }
     if (!entry && !failDetail) {
-      briefActivity = 'Running a watch pass — this takes about a minute';
+      briefActivity = 'Writing a watch log. This takes about a minute';
       render();
       try {
         const res = await fetch('/watchlog/run', { method: 'POST' });
