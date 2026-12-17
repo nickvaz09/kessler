@@ -9,6 +9,7 @@
   <title>Kessler · Wall</title>
   <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="%239aa8b8" stroke-width="1.4"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="%235c6875" stroke-width="1.4"/></g><circle cx="12" cy="12" r="1.3" fill="%239aa8b8"/><circle cx="19.2" cy="13.8" r="0.95" fill="%23dbe2ea"/></svg>'>
   <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/watchkit.css">
   <link rel="stylesheet" href="css/pages/wall.css">
 </head>
 <body class="wall-body">
@@ -41,20 +42,23 @@
       <a class="wall-dash" href="/">Open dashboard</a>
     </div>
 
-    <div class="wall-stats" aria-label="Close approaches right now">
+    <div class="wall-stats" aria-label="Critical events and approach alerts right now">
       <div class="wall-stat">
-        <div class="wall-stat__value" id="wall-active">—</div>
-        <div class="wall-stat__label">Active events</div>
+        <div class="wall-stat__value" id="wall-act">—</div>
+        <div class="wall-stat__label">Someone can act</div>
       </div>
       <div class="wall-stat">
-        <div class="wall-stat__value" id="wall-elevated">—</div>
-        <div class="wall-stat__label">Elevated</div>
+        <div class="wall-stat__value" id="wall-approaches">—</div>
+        <div class="wall-stat__label">Approach alerts</div>
       </div>
       <div class="wall-stat">
-        <div class="wall-stat__value" id="wall-critical">—</div>
-        <div class="wall-stat__label">Critical</div>
+        <div class="wall-stat__value" id="wall-nobody">—</div>
+        <div class="wall-stat__label">Nobody can act</div>
       </div>
     </div>
+
+    <!-- the newest open approach alert (js/wall.js, from /approaches) -->
+    <a class="wall-card wall-approach" id="wall-approach" href="/watch.html#approaches" hidden></a>
 
     <!-- space weather (js/wall.js, from /status): the storm in one line -->
     <a class="wall-sw" id="wall-sw" href="/?view=spaceweather" hidden></a>
@@ -71,7 +75,7 @@
 
     <section class="wall-card wall-top-events" aria-label="Top events">
       <div class="wall-card__hd">
-        <span class="wall-card__title">Highest risk</span>
+        <span class="wall-card__title" id="wall-top-title">Highest risk</span>
         <span class="wall-card__meta">Next 72 hours</span>
       </div>
       <ol class="wall-list" id="wall-top-list"></ol>
@@ -92,6 +96,7 @@
 <script src="js/theme.js"></script>
 <script src="js/format.js"></script>
 <script src="js/api.js"></script>
+<script src="js/watchkit.js"></script>
 <script src="js/earthtex.js"></script>
 <script src="js/globe.js"></script>
 <script src="js/wall.js"></script>

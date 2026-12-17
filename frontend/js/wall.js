@@ -2,10 +2,11 @@
    Big-screen display, always dark. KGlobe fills the left region (surface
    mode + 0.5°/s autospin when the engine additions exist, typeof-
    guarded); the right column carries a large UTC clock, three counters
-   (active / elevated / critical from /status), "Now on the globe" - the
-   top 6 events auto-cycled every 12 s (KGlobe.showEncounter watch:false;
-   any globe interaction pauses the cycle for 60 s) - the highest-risk
-   list with the current one highlighted, and the latest /changes rows.
+   (critical events someone can act on, approach alerts, critical events
+   nobody can act on, from /status), the newest open approach alert, "Now on
+   the globe" - the top 6 events someone can act on, auto-cycled every 12 s
+   (KGlobe.showEncounter watch:false; any globe interaction pauses the cycle
+   for 60 s) - their list, and the latest /changes rows.
    Polls /status + /conjunctions every 60 s and never blanks: fetch
    failures keep the last data and the footer says so. Click anywhere
    (gesture-gated; links and drags excluded) requests fullscreen. */
@@ -41,9 +42,11 @@
     legend: document.getElementById('wall-legend'),
     clock: document.getElementById('wall-clock'),
     date: document.getElementById('wall-date'),
-    active: document.getElementById('wall-active'),
-    elevated: document.getElementById('wall-elevated'),
-    critical: document.getElementById('wall-critical'),
+    act: document.getElementById('wall-act'),
+    approaches: document.getElementById('wall-approaches'),
+    nobody: document.getElementById('wall-nobody'),
+    approach: document.getElementById('wall-approach'),
+    topTitle: document.getElementById('wall-top-title'),
     sw: document.getElementById('wall-sw'),
     focusMeta: document.getElementById('focus-meta'),
     focusBody: document.getElementById('focus-body'),
@@ -57,8 +60,9 @@
   let globeReady = false;      // KGlobe present and init() returned
   let hasData = false;         // at least one successful poll rendered
   let lastOkIso = null;        // UTC of the last successful poll
-  let conjItems = [];          // latest /conjunctions items (API risk order)
-  let focusList = [];          // top FOCUS_N of conjItems
+  let shown = [];              // events for the list and the globe, riskiest first:
+                               // those someone can act on, else all of them
+  let focusList = [];          // top FOCUS_N of shown
   let focusIdx = 0;
   let lastCycleAt = 0;         // wall-clock ms of the last focus advance
   let holdUntil = 0;           // cycle paused until this wall-clock ms
@@ -105,12 +109,30 @@
   /* --- counters ---------------------------------------------------------------- */
 
   function renderStats(st) {
-    els.active.textContent = FMT.num(st.active_conjunctions);
-    els.elevated.textContent = FMT.num(st.elevated_count);
-    els.elevated.classList.toggle('is-elevated', Number(st.elevated_count) > 0);
-    els.critical.textContent = FMT.num(st.critical_count);
-    els.critical.classList.toggle('is-critical', Number(st.critical_count) > 0);
+    els.act.textContent = FMT.num(st.critical_actionable);
+    els.act.classList.toggle('is-critical', Number(st.critical_actionable) > 0);
+    els.approaches.textContent = FMT.num(st.approaches_open);
+    els.approaches.classList.toggle('is-elevated', Number(st.approaches_open) > 0);
+    els.nobody.textContent = FMT.num(st.critical_nobody);
     renderSpaceWeather(st.space_weather);
+  }
+
+  /* the newest open approach that isn't a ship at its station */
+  async function refreshApproach() {
+    try {
+      const res = await fetch('/approaches');
+      if (!res.ok) return;
+      const a = (await res.json()).items.find((x) => x.status === 'active' && !x.expected);
+      els.approach.hidden = !a;
+      if (!a) return;
+      els.approach.href = `/watch.html#A${a.id}`;
+      els.approach.innerHTML =
+        '<span class="chip chip--elevated">Approach</span>' +
+        `<span class="wall-approach__t">${KWatch.approachTitle(a)}</span>` +
+        `<span class="wall-approach__s">There since ${FMT.esc(KWatch.dayOf(a.maneuver_at))} · ` +
+        `nearest so far ${FMT.esc(KWatch.kmText(a.closest_km))}</span>`;
+      renderTopList();
+    } catch (_) { /* keep the last one */ }
   }
 
   /* space weather: the storm level and what it does, in one line (hidden
@@ -127,7 +149,7 @@
     }
     els.sw.hidden = false;
     els.sw.className = `wall-sw ${g >= 3 ? 'is-severe' : g >= 1 ? 'is-storm' : 'is-quiet'}`;
-    els.sw.innerHTML = `<span class="wall-sw__lvl">${FMT.esc(sw.label)}</span>` +
+    els.sw.innerHTML = `<span class="wall-sw__k">Space weather</span><span class="wall-sw__lvl">${FMT.esc(sw.label)}</span>` +
       (bits.length ? `<span class="wall-sw__sub">${FMT.esc(bits.join(' · '))}</span>` : '');
   }
 
@@ -177,21 +199,33 @@
     const [a, b] = pairOf(it);
     els.focusBody.innerHTML =
       `<div class="focus k-rise">` +
-        `<span class="chip chip--${lvl}">${LEVEL_LABELS[lvl]}</span>` +
-        `<div class="focus-names" title="${FMT.esc(`${a} and ${b}`)}">${FMT.esc(a)}<span class="focus-and">and</span>${FMT.esc(b)}</div>` +
+        `<span class="chip chip--${lvl}">${LEVEL_LABELS[lvl]}</span> ${KWatch.whoChip(it.who)}` +
+        `<div class="focus-names" title="${FMT.esc(`${a} and ${b}`)}"><span>${FMT.esc(a)}</span> <span><i>and</i> ${FMT.esc(b)}</span></div>` +
         `<div class="focus-k">Closest approach in</div>` +
         `<div class="focus-count" data-tca="${FMT.esc(it.tca)}">${FMT.esc(FMT.countdown(it.tca))}</div>` +
         `<div class="focus-facts">` +
           `<div><span>Miss distance</span><b>${FMT.esc(FMT.dist(it.miss_distance_m))}</b></div>` +
-          `<div><span>Probability</span><b class="is-${lvl}">${FMT.esc(FMT.pc(effPc))}</b></div>` +
+          `<div><span>Collision chance</span><b class="is-${lvl}" title="${FMT.esc(FMT.pc(effPc))}">${FMT.esc(FMT.pcOdds(effPc))}</b></div>` +
           `<div><span>At</span><b>${FMT.esc(FMT.utc(it.tca).slice(11, 16))} UTC</b></div>` +
         `</div>` +
       `</div>`;
   }
 
+  /* the column never scrolls on a big screen: rows that don't fit go, and
+     with less than two left the whole list does */
+  function fitList() {
+    const side = els.topList.closest('.wall-side');
+    const card = els.topList.closest('.wall-card');
+    card.hidden = false;
+    if (getComputedStyle(side).overflowY !== 'hidden') return;
+    const tooTall = () => side.scrollHeight > side.clientHeight + 1;
+    while (els.topList.children.length > 2 && tooTall()) els.topList.lastElementChild.remove();
+    card.hidden = tooTall();
+  }
+
   function renderTopList() {
     if (!els.topList) return;
-    const rows = conjItems.slice(0, TOP_N);
+    const rows = shown.slice(0, TOP_N);
     if (!rows.length) {
       els.topList.innerHTML = `<li class="wall-empty">${hasData ? 'Nothing to show.' : 'Waiting for data…'}</li>`;
       return;
@@ -207,6 +241,7 @@
         `<span class="wl-when" data-tca="${FMT.esc(it.tca)}">${FMT.esc(FMT.countdown(it.tca))}</span>` +
         `</li>`;
     }).join('');
+    fitList();
   }
 
   /* Arm the globe overlay for the current focus event. Returns false (and
@@ -300,9 +335,12 @@
         API.conjunctions({ limit: 1000 }),
       ]);
       renderStats(st);
-      conjItems = Array.isArray(conj.items) ? conj.items : [];
+      const all = Array.isArray(conj.items) ? conj.items : [];
+      const can = all.filter((it) => it.who !== 'nobody');
+      shown = can.length ? can : all;
+      els.topTitle.textContent = can.length ? 'Someone can act' : 'Highest risk';
       const prevKey = focusList[focusIdx] ? focusList[focusIdx].id : null;
-      focusList = conjItems.slice(0, FOCUS_N);
+      focusList = shown.slice(0, FOCUS_N);
       if (focusIdx >= focusList.length) focusIdx = 0;
       if (!hasData) lastCycleAt = Date.now(); // first data: hold focus 1/N a full cycle
       hasData = true;
@@ -313,9 +351,9 @@
       const curKey = focusList[focusIdx] ? focusList[focusIdx].id : null;
       if (curKey !== prevKey && Date.now() >= holdUntil) tryShowEncounter();
       if (globeReady) {
-        try { KGlobe.setConjunctions(conjItems); } catch (_) { /* engine fault */ }
+        try { KGlobe.setConjunctions(all); } catch (_) { /* engine fault */ }
       }
-      els.foot.textContent = `Live · updated ${lastOkIso}` +
+      els.foot.textContent = `${FMT.num(st.active_conjunctions)} close approaches in the next 72 hours · checked ${lastOkIso}` +
         (st.last_run_error ? ' · last catalog refresh failed, data may be stale' : '');
       els.foot.classList.toggle('is-stale', !!st.last_run_error);
     } catch (_) {
@@ -326,6 +364,7 @@
       els.foot.classList.add('is-stale');
     } finally {
       refreshChanges();
+      refreshApproach();
     }
   }
 
