@@ -70,14 +70,16 @@ def _run_scheduled_refresh() -> None:
         conn = db.get_conn()
         try:
             try:
-                pipeline.refresh(conn)
+                stats = pipeline.refresh(conn)
             except pipeline.RefreshBusyError:
                 print("[scheduler] a refresh is already running elsewhere —"
                       " tick skipped", file=sys.stderr)
                 return
             # Reached only when the refresh succeeded - a raise above lands
-            # in the scheduler's error handler and skips the watch pass.
-            _watch_pass_after_refresh(conn)
+            # in the scheduler's error handler and skips the watch pass, and
+            # so does a run that screened nothing.
+            if not stats.get("error"):
+                _watch_pass_after_refresh(conn)
         finally:
             conn.close()
     except Exception as exc:

@@ -1,4 +1,4 @@
-"""Ingestion pipeline: fetch catalog -> screen -> record -> predict.
+"""Ingestion pipeline: fetch catalog -> screen -> watch approaches -> predict.
 
 CLI: python -m backend.app.ingestion.pipeline [--demo] [--full-catalog]
 Prints the refresh stats dict as JSON.
@@ -21,10 +21,8 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-import httpx
-
 from backend.app import config, db
-from backend.app.ingestion import celestrak, screening
+from backend.app.ingestion import celestrak, satcat, screening
 from backend.app.ingestion.celestrak import ISO_FMT
 
 DEMO_LOOKBACK_H = 48.0
@@ -108,23 +106,12 @@ def _run_cycle(conn, demo: bool, full_catalog: bool | None) -> dict:
     """The ingestion cycle proper (refresh() owns the refresh_runs bookkeeping)."""
     t0 = time.monotonic()
 
-    # 1. Fetch every catalog group once; dedupe by norad keeping newest epoch.
-    # Per-group failures are skipped (CelesTrak renames groups and 403s the
-    # big ones for scripted clients) - one dead group must never kill the
-    # refresh. A total CelesTrak outage only aborts when the Space-Track
-    # full catalog isn't there to carry the cycle.
-    per_group: dict[str, list[dict]] = {}
-    group_failures: list[str] = []
-    with httpx.Client(timeout=config.HTTP_TIMEOUT_S, follow_redirects=True) as client:
-        for group in config.CATALOG_GROUPS:
-            try:
-                per_group[group] = celestrak.fetch_group(group, client=client)
-            except httpx.HTTPError as exc:
-                group_failures.append(group)
-                print(f"pipeline: celestrak group {group!r} failed, "
-                      f"skipping: {exc}", file=sys.stderr)
+    # 1. CelesTrak groups: which satellites are stations and CubeSats, plus
+    # orbit data when Space-Track's full catalog is off. One dead group must
+    # never kill the refresh.
     if full_catalog is None:
         full_catalog = config.full_catalog_enabled()
+    per_group, group_failures = celestrak.fetch_groups(conn, full_catalog)
     if group_failures and not per_group and not full_catalog:
         raise RuntimeError(
             "celestrak: every catalog group failed and the Space-Track "
@@ -132,24 +119,26 @@ def _run_cycle(conn, demo: bool, full_catalog: bool | None) -> dict:
     records = celestrak.merge_records(
         rec for recs in per_group.values() for rec in recs)
     stats = celestrak.upsert_catalog(conn, records)
-    stats["group_failures"] = group_failures
 
     # 1b. Optional Space-Track full-catalog upsert (KESSLER_FULL_CATALOG env or
-    # CLI --full-catalog; resolved above so a total CelesTrak outage knows
-    # whether Space-Track carries the cycle). Runs right after the CelesTrak
-    # upsert so the full object set participates in screening as secondaries.
+    # CLI --full-catalog), so the full object set takes part in screening.
     full_catalog_count = _upsert_full_catalog(conn) if full_catalog else 0
 
-    # 2. Primaries = norad ids fetched from config.PRIMARY_GROUPS this run.
-    primaries = {rec["norad_id"]
-                 for group in config.PRIMARY_GROUPS
-                 for rec in per_group.get(group, [])}
+    # 1c. Who runs each satellite and whether it still works, once a day.
+    satcat_updated = 0 if celestrak.waiting(conn) else satcat.refresh(conn)
+
+    # 2. What to screen: stations and CubeSats, then the wider watch list.
+    groups = {n for recs in (per_group.get(g, []) for g in config.PRIMARY_GROUPS)
+              for n in (r["norad_id"] for r in recs)} or celestrak.primaries(conn)
+    tiers = [(groups, config.SCREENING_THRESHOLD_KM),
+             (satcat.watchlist(conn), config.WATCHLIST_THRESHOLD_KM)]
 
     # 3. Screen and record conjunction events.
     now_iso = _now_iso()
-    events = screening.screen(conn, primaries)
+    events, screened = screening.screen_all(screening.load_catalog(conn), tiers)
     rec_stats = screening.record_events(conn, events, now_iso)
     cdms_added = rec_stats["cdms_added"]
+    db.set_meta(conn, "screened_satellites", str(screened))
 
     # 3b. Space-Track CDM enrichment - only when both credential env vars are
     # set (and KESSLER_SPACETRACK_CDMS isn't off); lazy import, never fatal
@@ -168,6 +157,9 @@ def _run_cycle(conn, demo: bool, full_catalog: bool | None) -> dict:
             print(f"[pipeline] Space-Track CDM ingestion failed: "
                   f"{type(exc).__name__}: {exc}", file=sys.stderr)
 
+    # 3c. Approach watch: did any satellite just move in next to another?
+    approaches = _watch_approaches(conn)
+
     # 4. Optional demo CDM backfill.
     if demo:
         cdms_added += backfill_demo_cdms(conn)
@@ -182,7 +174,7 @@ def _run_cycle(conn, demo: bool, full_catalog: bool | None) -> dict:
     # 6. Risk predictions for every active conjunction.
     predictions_made = _predict_active(conn)
 
-    return {
+    out = {
         "fetched": stats["fetched"],
         "satellites_new": stats["satellites_new"],
         "tles_added": stats["tles_added"],
@@ -191,8 +183,29 @@ def _run_cycle(conn, demo: bool, full_catalog: bool | None) -> dict:
         "cdms_added": cdms_added,
         "spacetrack_cdms": spacetrack_cdms,
         "predictions_made": predictions_made,
+        "screened": screened,
+        "satcat_updated": satcat_updated,
+        **approaches,
+        "group_failures": group_failures,
         "duration_s": round(time.monotonic() - t0, 2),
     }
+    if not screened:
+        # an empty board must never read as "all clear"
+        out["error"] = ("nothing was screened: no current orbit data for any"
+                        " satellite on the watch list")
+    return out
+
+
+def _watch_approaches(conn) -> dict:
+    """models.approach.update(); a failure is logged and never stops a refresh."""
+    try:
+        from backend.app.models import approach
+        return approach.update(conn)
+    except Exception as exc:
+        conn.rollback()
+        print(f"[pipeline] approach watch failed: {type(exc).__name__}: {exc}",
+              file=sys.stderr)
+        return {"maneuvers_new": 0, "approaches_new": 0, "approaches_open": 0}
 
 
 def _upsert_full_catalog(conn) -> int:

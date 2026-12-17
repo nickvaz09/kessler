@@ -16,11 +16,13 @@ adapted to the coarse step) with parabolic interpolation of d^2 through the
 discrete minimum for sub-second TCA/miss distance, then filtered to keep only
 events whose refined miss distance is under the reporting threshold.
 """
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-from sgp4.api import Satrec, SatrecArray
+from sgp4.api import Satrec, SatrecArray, jday
 
 from backend.app import config
 from backend.app.ingestion.celestrak import ISO_FMT
@@ -48,7 +50,8 @@ class ConjunctionEvent:
 def _latest_tles(conn) -> list:
     return conn.execute(
         """
-        SELECT s.norad_id AS norad_id, t.line1 AS line1, t.line2 AS line2
+        SELECT s.norad_id AS norad_id, t.epoch AS epoch,
+               t.line1 AS line1, t.line2 AS line2
         FROM satellites s
         JOIN tle_history t ON t.satellite_id = s.id
         WHERE t.id = (
@@ -58,6 +61,16 @@ def _latest_tles(conn) -> list:
         )
         """
     ).fetchall()
+
+
+def load_catalog(conn, now: datetime | None = None) -> list[dict]:
+    """Every object's newest element set, ready for screen_all(). Sets older
+    than config.SCREENING_MAX_TLE_AGE_DAYS are left out: the object has
+    re-entered or been lost, and its predicted place means nothing."""
+    oldest = ((now or datetime.now(timezone.utc))
+              - timedelta(days=config.SCREENING_MAX_TLE_AGE_DAYS)).strftime(ISO_FMT)
+    return [{"norad_id": r["norad_id"], "line1": r["line1"], "line2": r["line2"]}
+            for r in _latest_tles(conn) if r["epoch"] >= oldest]
 
 
 def _apogee_km(sat: Satrec) -> float:
@@ -113,7 +126,8 @@ def _refine(sat_p: Satrec, sat_s: Satrec, t_coarse: datetime,
 
 def screen(conn, primary_norad_ids: set[int], window_hours=None, threshold_km=None,
            step_s=None, min_rel_vel_ms=None, extra=None, *, start=None,
-           catalog=None) -> list[ConjunctionEvent]:
+           catalog=None, peers=frozenset(), skip=frozenset()
+           ) -> list[ConjunctionEvent]:
     """Screen primaries against the whole LEO catalog over the look-ahead window.
 
     primary_norad_ids: norad ids fetched from config.PRIMARY_GROUPS this run
@@ -138,6 +152,10 @@ def screen(conn, primary_norad_ids: set[int], window_hours=None, threshold_km=No
     catalog with in-memory [{norad_id, line1, line2}] rows (conn is then
     unused and may be None). Everything else - gates, refinement, filters -
     is the identical live code path.
+
+    peers / skip (screen_all): primaries screened by another call. A pair with
+    a peer is kept in norad-ascending order only, so it is reported once; a
+    pair with a `skip` object is left to the call that screens that object.
     """
     window_hours = window_hours if window_hours is not None else config.SCREENING_WINDOW_HOURS
     threshold_km = threshold_km if threshold_km is not None else config.SCREENING_THRESHOLD_KM
@@ -177,6 +195,7 @@ def screen(conn, primary_norad_ids: set[int], window_hours=None, threshold_km=No
 
     nsat = len(sats)
     primary_set = set(primary_norad_ids)
+    peer_set = primary_set | set(peers)
     p_idx = np.array([i for i, nid in enumerate(norads) if nid in primary_set], dtype=int)
     if nsat < 2 or p_idx.size == 0:
         return []
@@ -202,7 +221,7 @@ def screen(conn, primary_norad_ids: set[int], window_hours=None, threshold_km=No
     def note(a: int, b: int, metric2: float, ti: int) -> None:
         pn = p_norads[a]
         sn = int(norads_arr[b])
-        if sn in primary_set and pn > sn:
+        if sn in skip or (sn in peer_set and pn > sn):
             return  # primary-primary pair: keep norad-ascending only
         key = (pn, sn)
         cur = best.get(key)
@@ -274,6 +293,114 @@ def screen(conn, primary_norad_ids: set[int], window_hours=None, threshold_km=No
         ))
     events.sort(key=lambda ev: ev.miss_distance_m)
     return events
+
+
+# --- many primaries -------------------------------------------------------------
+# Two objects can only meet if the height ranges they sweep overlap. screen_all
+# sorts the primaries by height, cuts them into groups, hands each group only
+# the objects that reach its heights, and runs the groups side by side. Every
+# group still goes through screen() above, so the events are the same ones
+# (backend/tests/test_screening_groups.py, scripts/validation/screening.py).
+
+GROUP_MAX = 40                  # primaries per group
+GROUP_SPAN_KM = 60.0            # a group's height range, unless one orbit is wider
+MIN_PARALLEL_PRIMARIES = 20     # fewer than this: one process is quicker
+
+
+def _height_band(line1: str, line2: str, start: datetime,
+                 end: datetime) -> tuple[float, float] | None:
+    """(lowest, highest) height [km] the object reaches in the window, from
+    SGP4's own mean orbit at both ends, so decay since the epoch is included."""
+    try:
+        sat = Satrec.twoline2rv(line1, line2)
+    except ValueError:
+        return None
+    if sat.no_kozai <= 0:
+        return None
+    heights = []
+    for t in (start, end):
+        jd, fr = jday(t.year, t.month, t.day, t.hour, t.minute, t.second)
+        if sat.sgp4(jd, fr)[0] != 0:
+            return None                         # re-entered or unusable
+        a = sat.am * sat.radiusearthkm
+        heights += [a * (1.0 - sat.em) - RE_KM, a * (1.0 + sat.em) - RE_KM]
+    return min(heights), max(heights)
+
+
+def _run_group(job: dict) -> list[ConjunctionEvent]:
+    return screen(None, job["primaries"], window_hours=job["window_hours"],
+                  threshold_km=job["threshold_km"], start=job["start"],
+                  catalog=job["catalog"], peers=job["peers"], skip=job["skip"])
+
+
+def _groups(primaries: set[int], threshold_km: float, catalog: list[dict],
+            bands: np.ndarray, norads: np.ndarray, *, start, window_hours,
+            skip=frozenset()) -> list[dict]:
+    """Split one tier of primaries into height groups with their own catalogs."""
+    rows = np.nonzero(np.isin(norads, list(primaries))
+                      & (bands[:, 1] <= config.SCREENING_MAX_LEO_ALT_KM))[0]
+    rows = rows[np.argsort(bands[rows].mean(axis=1))]
+    margin = threshold_km + config.SCREENING_HEIGHT_MARGIN_KM
+    jobs, k = [], 0
+    while k < len(rows):
+        lo, hi = bands[rows[k]]
+        span = max(GROUP_SPAN_KM, 1.5 * (hi - lo))
+        n = 1
+        while k + n < len(rows) and n < GROUP_MAX:
+            lo2 = min(lo, bands[rows[k + n], 0])
+            hi2 = max(hi, bands[rows[k + n], 1])
+            if hi2 - lo2 > span:
+                break
+            lo, hi, n = lo2, hi2, n + 1
+        near = np.nonzero((bands[:, 0] <= hi + margin) & (bands[:, 1] >= lo - margin))[0]
+        jobs.append({"primaries": {int(norads[i]) for i in rows[k:k + n]},
+                     "catalog": [catalog[i] for i in near],
+                     "threshold_km": threshold_km, "window_hours": window_hours,
+                     "start": start, "peers": primaries, "skip": skip})
+        k += n
+    return jobs
+
+
+def screen_all(catalog: list[dict], tiers: list[tuple[set[int], float]], *,
+               start: datetime | None = None, window_hours: float | None = None,
+               workers: int | None = None) -> tuple[list[ConjunctionEvent], int]:
+    """Screen several tiers of primaries, each with its own reporting distance.
+
+    tiers: [(norad ids, threshold_km), ...], most important first. An object in
+    two tiers belongs to the first, and a pair across tiers is reported at the
+    first one's distance.
+    Returns (events sorted by miss distance, satellites actually screened)."""
+    window_hours = window_hours if window_hours is not None else config.SCREENING_WINDOW_HOURS
+    workers = config.SCREENING_WORKERS if workers is None else workers
+    start = (start or datetime.now(timezone.utc)).replace(microsecond=0)
+    end = start + timedelta(hours=window_hours)
+    kept, bands = [], []
+    for row in catalog:
+        band = _height_band(row["line1"], row["line2"], start, end)
+        if band is not None:
+            kept.append(row)
+            bands.append(band)
+    if not kept:
+        return [], 0
+    bands = np.array(bands)
+    norads = np.array([row["norad_id"] for row in kept])
+    jobs, done = [], set()
+    for primaries, threshold_km in tiers:
+        mine = set(primaries) - done
+        jobs += _groups(mine, threshold_km, kept, bands, norads, start=start,
+                        window_hours=window_hours, skip=frozenset(done))
+        done |= mine
+    screened = sum(len(j["primaries"]) for j in jobs)
+    jobs.sort(key=lambda j: -len(j["primaries"]) * len(j["catalog"]))  # longest first
+    if workers > 1 and len(jobs) > 1 and screened >= MIN_PARALLEL_PRIMARIES:
+        ctx = multiprocessing.get_context("spawn")  # fork is unsafe under a server
+        with ProcessPoolExecutor(min(workers, len(jobs)), mp_context=ctx) as pool:
+            results = list(pool.map(_run_group, jobs))
+    else:
+        results = [_run_group(j) for j in jobs]
+    events = [ev for found in results for ev in found]
+    events.sort(key=lambda ev: ev.miss_distance_m)
+    return events, screened
 
 
 def _compute_pc(miss_distance_m: float, relative_velocity_ms: float,

@@ -4,12 +4,13 @@ Fetches TLE groups from config.CELESTRAK_GP_URL, parses the 3-line element
 format (name line + line1 + line2), decodes epochs, and upserts the catalog
 into SQLite (satellites + tle_history).
 """
-from datetime import datetime, timedelta, timezone
+import json
 import sys
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from backend.app import config
+from backend.app import config, db
 
 ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -151,6 +152,99 @@ def fetch_catalog(groups: list[str] | None = None) -> dict[int, dict]:
     if failures and not all_records:
         raise failures[0][1]
     return merge_records(all_records)
+
+
+# --- asking rarely -----------------------------------------------------------------
+# CelesTrak blocks addresses that keep requesting data it refuses or that hasn't
+# changed. Each group's member list is remembered in app_meta, so a cycle only
+# asks when the list is old, and an outage never empties the list of satellites
+# Kessler screens.
+
+_GROUP_KEY = "celestrak_group:"          # + group -> {"at": iso, "norads": [...]}
+_WAIT_KEY = "celestrak_wait:"            # + group or "*" -> iso time to wait for
+
+
+def _hours_from_now(hours: float) -> str:
+    return (datetime.now(timezone.utc) + timedelta(hours=hours)).strftime(ISO_FMT)
+
+
+def waiting(conn, group: str = "*") -> bool:
+    """Is Kessler holding off on CelesTrak (or on one group) after a failure?"""
+    until = db.get_meta(conn, _WAIT_KEY + group)
+    return bool(until) and until > _now_iso()
+
+
+def hold_off(conn, group: str, hours: float) -> None:
+    db.set_meta(conn, _WAIT_KEY + group, _hours_from_now(hours))
+    conn.commit()
+
+
+def members(conn, group: str) -> tuple[set[int], str | None]:
+    """(norad ids, when fetched) of a group as last seen."""
+    raw = db.get_meta(conn, _GROUP_KEY + group)
+    if not raw:
+        return set(), None
+    got = json.loads(raw)
+    return set(got["norads"]), got["at"]
+
+
+def fetch_groups(conn, full_catalog: bool) -> tuple[dict[str, list[dict]], list[str]]:
+    """This cycle's group downloads: ({group: records}, groups that failed).
+
+    With the Space-Track catalog on, only the member lists of PRIMARY_GROUPS are
+    needed, twice a day. A connection failure ends the cycle's CelesTrak calls
+    for CELESTRAK_BACKOFF_H; a group CelesTrak refuses is left alone for a day."""
+    groups = config.PRIMARY_GROUPS if full_catalog else config.CATALOG_GROUPS
+    max_age = timedelta(hours=config.CELESTRAK_GROUP_MAX_AGE_H if full_catalog
+                        else config.CELESTRAK_UPDATE_H)
+    fresh_after = (datetime.now(timezone.utc) - max_age).strftime(ISO_FMT)
+    per_group: dict[str, list[dict]] = {}
+    failed: list[str] = []
+    with httpx.Client(timeout=config.CELESTRAK_TIMEOUT, follow_redirects=True) as client:
+        for group in groups:
+            at = members(conn, group)[1]
+            if at and at >= fresh_after:
+                continue
+            if waiting(conn) or waiting(conn, group):
+                failed.append(group)
+                continue
+            try:
+                recs = fetch_group(group, client=client)
+            except httpx.HTTPStatusError as exc:
+                failed.append(group)
+                hold_off(conn, group, 24.0)
+                print(f"celestrak: group {group!r} refused, next try in 24 h: {exc}",
+                      file=sys.stderr)
+                continue
+            except httpx.HTTPError as exc:
+                failed.append(group)
+                hold_off(conn, "*", config.CELESTRAK_BACKOFF_H)
+                print(f"celestrak: no connection, next try in "
+                      f"{config.CELESTRAK_BACKOFF_H:.0f} h: {type(exc).__name__}: {exc}",
+                      file=sys.stderr)
+                continue
+            per_group[group] = recs
+            if recs:
+                db.set_meta(conn, _GROUP_KEY + group, json.dumps(
+                    {"at": _now_iso(), "norads": sorted({r["norad_id"] for r in recs})}))
+                conn.commit()
+    return per_group, failed
+
+
+def primaries(conn) -> set[int]:
+    """Members of PRIMARY_GROUPS as last seen. A database from before the lists
+    were stored falls back to the satellites it has been screening."""
+    out: set[int] = set()
+    for group in config.PRIMARY_GROUPS:
+        out |= members(conn, group)[0]
+    if out:
+        return out
+    return {r[0] for r in conn.execute(
+        "SELECT DISTINCT s.norad_id FROM conjunctions c"
+        "  JOIN satellites s ON s.id = c.primary_object_id"
+        " WHERE EXISTS (SELECT 1 FROM cdm_messages m"
+        "                WHERE m.conjunction_id = c.id AND m.source = 'screening')"
+    ).fetchall()}
 
 
 def upsert_catalog(conn, records: dict[int, dict]) -> dict:

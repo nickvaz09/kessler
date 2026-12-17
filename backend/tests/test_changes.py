@@ -77,7 +77,7 @@ def test_refresh_writes_start_row_immediately_then_finishes(
     conn = _make_conn(tmp_path / "runs.db")
     seen = {}
 
-    def probe_screen(c, primaries, **kwargs):
+    def probe_screen(catalog, tiers, **kwargs):
         # Mid-run: the start row must already be COMMITTED - a second
         # connection sees it with finished_at still NULL.
         other = db.get_conn(tmp_path / "runs.db")
@@ -88,9 +88,9 @@ def test_refresh_writes_start_row_immediately_then_finishes(
             seen["unfinished"] = row is not None and row["finished_at"] is None
         finally:
             other.close()
-        return []
+        return [], 0
 
-    monkeypatch.setattr(screening, "screen", probe_screen)
+    monkeypatch.setattr(screening, "screen_all", probe_screen)
     stats = pipeline.refresh(conn)
 
     assert seen == {"started": True, "unfinished": True}
