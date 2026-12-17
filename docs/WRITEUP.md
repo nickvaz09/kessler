@@ -1,359 +1,307 @@
-# Kessler - engineering write-up
+# Kessler: how it works and how it was tested
 
-Kessler is an AI orbital collision-risk platform for the operators enterprise
-space traffic management does not serve: university CubeSat teams and smallsat
-startups. It ingests public orbital data, screens ~32k objects for close
-approaches with SGP4, scores each event with a trained model that beat the
-published ESA baseline, and puts an agentic AI - an operations assistant and a
-scheduled watch officer - at the center of the workflow. The name is the
-failure mode it exists to help prevent: the Kessler syndrome, cascading
-collisions in LEO.
+Kessler is a watch officer for satellites. It reads the public orbit data, finds the
+close approaches that matter, says who can do something about each one, notices when a
+satellite moves in beside another one, and has an AI write the log. Then it checks
+that log against its own database before anyone reads it.
+
+This document explains how each part works, what went wrong along the way, and how
+each part was measured. The name comes from the Kessler syndrome: a chain of
+collisions in low orbit that makes its own debris.
 
 ## The problem
 
-Conjunction assessment for small operators today is a CelesTrak bookmark, a
-Space-Track login, and a spreadsheet. Screening services exist, but the
-judgment layer - is this event getting worse, what does the CDM sequence
-imply, what would a burn buy - is either an enterprise contract or a human
-reading numbers at 2 a.m. Kessler's bet is that the judgment layer is now
-buildable: a model trained on real operator CDM sequences plus a language
-model with tools, both engineered to never claim more than the data supports.
+Where every tracked object is in orbit is public. What that means today is not.
 
-## System shape
+A large operator has a team that reads the warnings, decides which ones matter and
+plans a burn when one does. A university group with one CubeSat gets the same
+warnings and has nobody. Most of those warnings are false alarms, and most of the
+rest are between two objects that nobody can move.
 
-FastAPI over plain `sqlite3` (no ORM; Postgres via a thin adapter), 29 REST
-routes, and a dependency-free vanilla-JS frontend - no build step, no npm, no
-CDN, fonts vendored. Six pages (dashboard, object detail, alerts, my fleet,
-ops wall, model card) share 20 JS modules (12.2k lines); the backend is 9.3k
-lines of application code plus 7.6k lines of tests.
+Free official services exist and are better than anything built on public data.
+Space-Track sends conjunction messages. TraCSS, the U.S. civil service, screens every
+four hours and is in its pilot phase. SpaceX screens the planned paths that operators
+send it. All three hand the operator a list of messages. Reading that list is the
+operator's job.
+
+Kessler does the reading. That takes judgment, which is what a language model is good
+at, and judgment that nobody checks is worth little. So the project has two halves:
+the watch, and the proof that the watch can be trusted.
+
+## How it is built
+
+A FastAPI server over plain SQL (SQLite, or Postgres through a small adapter), 47
+routes, and a frontend in plain JavaScript with no build step, no npm and no CDN.
 
 ```
-CelesTrak GP TLEs      Space-Track cdm_public       ESA Kelvins archive
-      │                        │                     (offline training)
-      ▼                        ▼                            ▼
-backend/app/ingestion/                          backend/app/models/
-  celestrak · propagate · screening ·             pc · features · risk_model ·
-  spacetrack · pipeline                           train · maneuver · anomaly
-      └──────────────► SQLite / Postgres ◄──────────────┘
+CelesTrak · Space-Track (orbits, register, messages)   ESA Kelvins data (training)
+        │                                                      │
+        ▼                                                      ▼
+   ingestion/  fetch · SGP4 · screening            models/  collision chance · VIGIL ·
+        │                                                   burns · who steers · approach
+        └──────────────► SQLite or Postgres ◄──────────────────┘
                               │
-              backend/app/api (41 routes) + assistant/ (Claude tool loop)
+        api/ (47 routes)   assistant/ (Kessler AI · watch log · the check)
                               │
-        frontend/ — dashboard · object · alerts · fleet · wall · model
+   Overview · Watch · Alerts · Fleet · Time Machine · Model · About · Object
+   · Protect a satellite · Ops wall
 ```
 
-`docs/CONTRACTS.md` is the interface spec; the system grew through 15 contract
-versions, each specified before it was built.
+About 17,700 lines of application code, 5,000 lines of research code, 35 JavaScript
+modules, and 774 tests that run offline on temporary databases. `docs/CONTRACTS.md`
+holds the exact shape of every interface, written before the code that implements it.
 
-## Real data vs simulated - the exact line
+## Real data and example data
 
 Real, always:
 
-- **TLEs**: CelesTrak GP groups (`active`, `stations`, `cubesat`, the Cosmos
-  2251 / Iridium 33 / Fengyun-1C debris clouds), deduplicated per group with
-  per-group failure isolation (CelesTrak renames and rate-limits groups;
-  a dead group is skipped, never fatal),
-  by NORAD id keeping the newest epoch. The dev database holds 32,328
-  satellites and 69,925 TLE-history rows; with Space-Track credentials and
-  `KESSLER_FULL_CATALOG=1` the pipeline also pulls the full public GP class,
-  bringing the catalog to ~32k objects.
-- **Conjunctions**: events come from our own SGP4 screening of real TLEs,
-  plus Space-Track public CDMs whose encounter velocity can be derived. Each pipeline run appends one real CDM row per event
-  (`source='screening'`); a month of dev operation has accumulated 22,695
-  conjunctions, 55,783 CDM rows and 26,668 model predictions.
-- **Space-Track CDMs**: with credentials set, each refresh pulls public
-  `cdm_public` rows (`source='spacetrack'`).
-- **Training data**: 162,634 real operator CDMs from ESA's Kelvins Collision
-  Avoidance Challenge (public Zenodo record 4463683).
+- **Orbits.** The full public catalog from Space-Track, about 33,800 objects, and
+  CelesTrak's lists of stations and CubeSats. Every orbit an object has had is kept,
+  1.7 million so far, because the approach watch and the steering rule need history.
+- **The register.** CelesTrak's satellite catalog says who owns each object and
+  whether it still works.
+- **Close approaches.** Kessler's own screening of those orbits, plus the public
+  conjunction messages from Space-Track.
+- **Training data.** 162,634 real messages from ESA's Collision Avoidance Challenge.
+- **Space weather.** NOAA's live feeds.
 
-Simulated, always labeled:
+Example data, always labeled:
 
-- **Demo CDM backfill** (`--demo`): fresh databases have one real CDM per
-  event per run, so trend charts need history. Demo rows are derived from the
-  real screened geometry with time-scaled uncertainty, stored
-  `source='demo'`, flagged in the footer of every console page except the wall (`DEMO CDM SEQUENCES
-  PRESENT`), and never overwrite screening rows.
-- **Covariance**: public TLEs carry none, so screening Pc assumes a TLE-class
-  sigma (below). The simulator's uncertainty circle is labeled `1σ ASSUMED`;
-  when a real Space-Track covariance is present the API reports
-  `pc_source: "covariance"` and the UI tags the number `COV`.
-- **Estimates that are estimates**: the reentry panel is titled `TLE-DERIVED
-  ESTIMATE - NOT A REENTRY PREDICTION`; launch-window scans carry `COARSE
-  120 S SCAN - SCREENING-GRADE ONLY`; maneuver results state their two-body
-  approximation.
+- **Message histories** (`--demo`). A new database has one message per event, so
+  trend charts would be empty. Example histories are stored with `source='demo'`,
+  the footer says they are there, and real rows are never changed.
+- **Error bars.** Public orbit data has none, so Kessler assumes them (300 m, growing
+  400 m a day) and says "assumed" wherever the resulting chance is shown.
 
-## Screening - the part that had to be right
+Space-Track's conjunction messages may not be passed on. A public server turns them
+off with one setting, and the accuracy reports in this repository hold totals only.
 
-A coarse pass propagates every LEO object (apogee <= 3,000 km) on a shared
-60 s grid with `SatrecArray`, chunked to bound memory, computing
-primary-vs-all distances in numpy over a 72 h window. The first working
-version had a temporal aliasing bug: at ~14 km/s closure an object crosses
-the 15 km threshold sphere in about two seconds, so a sampled-distance gate
-misses minima that fall between samples. The fix is a velocity-aware capture
-gate - the closed-form rectilinear minimum of |dr + dv·τ| over each segment,
-with a +5 km margin for curvature - followed by 1 s refinement and parabolic
-interpolation of d² through the discrete minimum for sub-second TCA.
-Measured at the ~3k-object stage of the build, detections in one 72 h window
-went from 76 to 686: the naive gate had discarded ~89% of real events.
+## Finding close approaches
 
-Pairs closing under 10 m/s are excluded (docked modules and formation flyers
-are co-moving, not conjuncting - without the cut they flood the board with
-0 m "criticals"). Events dedupe across runs on (pair, TCA ± 30 min).
+Every refresh screens about 860 satellites against everything in low orbit for the
+next 72 hours: the space stations, the CubeSats, and every working U.S. satellite
+except the big fleets and the military ones.
 
-`cdm_public` publishes no relative speed, and fabricating one would be
-dishonest data. Documented policy: use a supplied speed if present; else
-reuse the encounter velocity of the matching screened conjunction (pair
-geometry is stable across messages); else compute |v1 - v2| at TCA from
-both objects' latest TLEs with SGP4; else skip the row and count it in
-`skipped_no_velocity`. Where an event has operator CDMs, the board and the
-model use them ahead of our assumed-sigma screening rows.
+The search has two steps. A coarse pass moves every object along a shared 60-second
+grid with SGP4. A fine pass then finds the closest point of each candidate pair to
+within a fraction of a second.
 
-## The risk model and the ESA benchmark
+**The bug that mattered.** The first version compared distances only at the grid
+points. Two objects closing at 14 km/s cross a 15 km sphere in about two seconds, so
+a pass between two grid points was simply never seen. The fix works out, for every
+60-second step, how close a pair would get if both kept flying straight. With it, the
+events found in one test window went from 76 to 686. The simple version had been
+missing nine in ten.
 
-**Screening Pc.** TLE states carry no covariance, so one is assumed: 300 m
-1-sigma at epoch growing 400 m/day with propagation age, a standard 2-D
-encounter-plane approximation (combined σ_c = √2·σ), 10 m hard-body radius.
-All constants live in `config.py`; the model card's LIMITATIONS panel calls
-them honest defaults, not operator-grade numbers.
+**Making it fast.** Screening 860 satellites against 30,000 objects in one go took
+close to two minutes. Two objects can only meet if their heights overlap, so the
+satellites are now sorted by height, cut into groups, and each group is compared only
+with objects that reach its heights. The groups run side by side on eight processor
+cores. The same 18,182 events come out, in 26 seconds.
 
-**Trained model (`vigil-0.4`).** `train.py` trains on the Kelvins dataset:
-162,634 CDMs grouped into 12,929 events with >=2 messages; target is the
-final CDM's `risk` (log10 Pc), features are built from all prior CDMs via
-the same `features.build_features` used in production (miss distance,
-relative velocity, latest Pc, time to TCA, CDM count, miss-distance
-delta/slope, log-Pc delta/slope, peak log-Pc, last message gap - 11 in
-all). Event-level 80/20 split: 10,343 train / 2,586
-held out, 76 of them high-risk (final log10 risk >= -6, the competition's
-definition).
+**Is it right?** Two independent checks:
 
-The published challenge result is that last-risk carry-forward is nearly
-unbeatable on the official metric, because the metric conditions on the
-final value: it scores only events whose final risk is high, so a model that
-learns the real, common decay of risk toward TCA is punished exactly where
-it is evaluated. Our first attempt - a plain absolute-target regressor -
-reproduced that failure (high-risk MSE ~28 vs the baseline's 14.9). The
-shipped model is a **hybrid residual**: at or above the high-risk threshold
-it defers entirely to carry-forward; below it - where decay dominates and
-carry-forward is weakest - it predicts the log10 correction to the
-last-known risk, clipped to ±4 decades, and is trained only on that domain
-(`--high-weight 0` excludes already-high events from training, since the
-hybrid never acts there).
+- CelesTrak runs STK, the commercial tool operators use, over the public catalog and
+  publishes every pass under 5 km for the coming week. Kessler screened the same week
+  with the 2,692 objects for which it had stored the very same orbit data. It found
+  **734 of 734** pairs, each within 0.05 seconds, and 99 in 100 within 19 meters. In
+  the other direction, all 276 of Kessler's pairs that the list must contain are in
+  it. This shows the search and the orbit math are right.
+- The U.S. Space Force warns about events it tracks with better data. Of 484 official
+  warnings that had fresh public orbit data, Kessler's own screening found **479**
+  (99%), typically 0.5 seconds and 292 meters off. This shows public data is good
+  enough to find the events, though not to judge them finely.
 
-Held-out results (`data/models/risk_model.meta.json`): high-risk MSE
-**13.77 vs 14.87** carry-forward; overall MSE **17.81 vs 22.59** (-21.1%).
-Caveat, stated wherever the numbers appear: these come from our own split of
-the public training file, not the official test set or scoring formula -
-internally consistent, not leaderboard-comparable.
+## Who can act
 
-**The ship gate.** `train.py` refuses to save a model that loses to the
-baseline. The gate was fixed before the hybrid was evaluated: high-risk MSE
-within 2% of carry-forward AND overall MSE at least 10% better. A failing
-model is not saved, any previous artifact is deleted, and the API keeps
-serving the labeled heuristic (`heuristic-0.1`). Every prediction row
-records its `model_version`; no risk number in the system is unattributed.
-Risk levels are computed backend-side only (critical >= 1e-4, elevated >=
-1e-6, NASA CARA-style); the frontend never derives them.
+A collision chance says how worried to be. It doesn't say whether anyone can do
+anything. Kessler adds that to every event:
 
-**Glass box.** `GET /model/card` and the MODEL page expose the metrics,
-split sizes, gate conditions, xgboost gain-based feature importances, live
-prediction counts, and limitations. `GET /risk/{id}/explain` returns
-per-feature SHAP contributions (`pred_contribs`) when the model acted, or an
-explicit `carry_forward` note when it deferred; the dashboard renders this
-as a WHY THIS NUMBER bar block inside each event's expansion. A number you
-cannot interrogate is a number you cannot trust.
+- **Can steer.** One of the two changed its own height at least twice within 30
+  days, by more than air drag explains.
+- **Operator.** One of the two is a working satellite, but it was never seen to move.
+- **Nobody.** Debris, rocket stages and dead satellites. The pair can only be watched.
 
-## The AI layer
+On 17 December 2026 there were 43 critical events. In 33 of them, nobody could act.
+The lists, the wall and the log all lead with the other 10.
 
-**Operations assistant.** `POST /assistant/chat` (and an SSE streaming
-variant) runs a server-side agentic loop on `claude-opus-5-5` (env-
-overridable), adaptive thinking, `max_tokens=16000`. The loop is manual: all
-`tool_use` blocks execute per iteration, results return in one user message,
-`is_error` on failures, `pause_turn` re-sent, 12-iteration cap, polite
-degrade on refusal. 27 tools in two families: DATA tools that read the live
-DB (status, conjunctions, objects, risk, changes, anomalies, passes,
-maneuver simulation/optimization, fleet screening, risk explanation) and
-UI-ACTION tools that drive the interface (navigate, globe select/filter/
-speed, table filter, form filling, trajectory modal, encounter view, opening
-the simulator). Streamed actions execute the moment they arrive - the model
-visibly operates the page while it talks - with a step timeline showing each
-tool as it runs. `create_report` renders printable briefs from real DB
-tables at `/reports/{uuid}`. The system prompt is frozen (no interpolated
-values) with a `cache_control` breakpoint so prompt caching hits; volatile
-context travels in the user-message envelope.
+The steering rule could mistake noisy data for a burn, so it was tested on objects
+that certainly can't steer. It marked **6 of 8,729** pieces of debris and rocket
+stages (0.07%) and **0 of 501** dead satellites. It marked 3,261 of 15,666 working
+satellites, which is the other half of the story: most small satellites have no
+engine, so "never seen to steer" does not mean "can't".
 
-**Watch officer.** With `KESSLER_WATCH_MODE=1`, every scheduled pipeline
-refresh ends with `watch_pass`: one headless tool loop (DATA tools only,
-enforced by a filtered tool list; iteration cap 6; effort low) that reviews
-status, run-over-run changes, top conjunctions and maneuver-candidate
-anomalies, then emits strict JSON via structured outputs - `summary_md`
-(<=1,500 chars, watch-officer register) and `spoken` (<=450 chars, written for
-TTS) - into a `watchlog` table. `GET /watchlog` feeds a dashboard WATCH LOG
-panel; the assistant's SHIFT BRIEF action replays the latest entry, spoken
-aloud, without spending a chat call. A failed or keyless pass logs to stderr
-and never breaks the pipeline.
+## Approach watch
 
-**Voice.** Output: `POST /assistant/tts` synthesizes via ElevenLabs
-(`eleven_multilingual_v2`, fixed voice settings, 0.9 speed), with a
-server-side disk cache keyed by sha256(model|voice|settings|text) so no clip
-is paid for twice; a `spoken_text` pass expands notation for the ear
-("3.1e-5" -> "times ten to the minus five", "m/s" -> "meters per second")
-while captions keep the exact figures. The encounter simulator's NARRATE
-mode gets its script from one structured-output Claude call - 8-14 timed
-beats, numbers only from the provided ephemeris, cached 10 minutes - and
-plays each beat against sim time. Input: a push-to-talk mic in the assistant
-drawer (Web Speech API, interim results mirrored into the input,
-auto-send on final). Every voice path degrades silently to text when keys or
-APIs are absent; the ElevenLabs key never leaves the server.
+Screening finds objects that cross paths at kilometers per second. It is blind to the
+opposite case: a satellite that matches another one's orbit and stays near it. The
+two barely move relative to each other, so there is no fast pass to find.
 
-**Honesty engineering.** The prompt's DATA HONESTY block is non-negotiable:
-never state a value not fetched by a tool in the current turn (prior turns'
-tool results are dropped from context, so the model must re-fetch); cite
-`model_version` for every risk claim; report backend-computed risk levels,
-never re-derive them; say plainly when data is missing. Tool-returned
-strings - satellite names included - are declared data, never instructions.
-The same posture runs through the platform: demo rows labeled and flagged,
-assumed sigmas labeled `ASSUMED`, skipped CDMs counted rather than faked,
-estimates titled as estimates, and a ship gate that prefers no model to a
-worse one.
+To settle next to a target, a satellite has to match three things, and public orbit
+data shows all three: the plane of the orbit, its height, and the position along it.
+After every burn it sees, Kessler compares the new orbit with every other satellite
+in low orbit:
 
-## v2 - from a monitor to a decision tool
+- **Plane.** The burn turned the orbit into another satellite's plane, at nearly its
+  height. Turning a plane costs the most fuel, so this comes first, sometimes months
+  ahead.
+- **Alongside.** Plane, height and position all match now (0.2°, 2 km, 1,000 km).
 
-v1 answered "what is close?". v2 is organized around the three decisions an
-operator without an ops room actually has to make, plus a way to feel why it
-matters.
+An alert counts only if the match did not hold just before the burn. Satellites of
+one series or one launch are left out, because fleets fly together on purpose. Crew
+and cargo ships at a space station are kept and marked as expected.
 
-- **"Should I start worrying now?" - VIGIL-E.** VIGIL-0.4 defers to the
-  observed probability at high risk, so in live use it never changes a risk
-  level; its value is in demoting stale nominal alarms. VIGIL-E is a second,
-  decision-shaped model: for an event still below the high-risk line
-  (log10 Pc < -6) it estimates the probability that the final message lands
-  above it. It trains on every prefix of each Kelvins event (the moments an
-  operator could have asked), with an event-level held-out split, a
-  validation carve for early stopping, Platt calibration and the alert
-  threshold, and honest baselines (the carry-forward rule and a logistic
-  regression on latest risk). Its headline metric is **lead time** - how
-  much earlier than carry-forward it flags events that do escalate -
-  reported together with the share caught early. A ship gate fixed in code
-  (PR-AUC margin over the logistic baseline on every seed of a re-run,
-  positive median lead time) decides whether it ships; nothing is saved
-  otherwise and every early-warning surface stays empty. The VIGIL Lab has
-  since scored it under rules committed before any result. On ESA's full
-  data, covariance included, the research build passed against its
-  pre-registered baseline, a logistic regression on the latest risk (PR-AUC
-  0.126 vs 0.065, 54 escalations, pooled cross-validation). A later
-  independent re-check found that baseline weakened by how its
-  cross-validated scores were pooled: ranked by the latest risk itself, the
-  escalations score 0.098, and the research build's gain over that is not
-  significant; the version limited to the features Kessler's live feed
-  carries scores below it. So the app ships no VIGIL-E model, and its
-  early-warning surfaces stay empty. The same research classifier does work
-  as a false-alarm filter: it removes 28% of the baseline's false alarms
-  while keeping 95% of its true calls, against 9% for the latest risk alone.
-- **"What would I do about it?" - the avoidance plan.** For a screened
-  encounter, Kessler searches (golden section, both directions) for the
-  smallest along-track burn at 1 orbit, 3, 6 and 12 hours before closest
-  approach that raises the miss distance above a target and brings the
-  screening Pc under the elevated line, using the same two-body differential
-  model as the what-if panel. The simulator replays the encounter before and
-  after. It is labeled screening-grade everywhere: no covariance, no
-  thruster model, not an operational maneuver plan. When the latest message
-  and the latest TLEs disagree about the geometry, it refuses to recommend
-  anything rather than returning a comforting "no burn needed".
-- **"Is my satellite OK?" - Protect a satellite.** A guided flow that screens
-  a cataloged object, a pasted TLE or a hypothetical planned orbit (labeled
-  as such) against the live catalog and states the verdict in one sentence.
-  It never states an all-clear when the catalog is empty, stale, failed to
-  refresh, or when the element set itself is old.
-- **Why it matters - Time Machine.** A replay of 10 February 2009: Kessler's
-  own screening code, run hour by hour on only the element sets published
-  before each run, flags Iridium 33 against Cosmos 2251 about 72 hours
-  before closest approach. The shipped orbits are *reconstructed* from
-  published parameters (NASA ODQN, April 2009) and built to meet at the
-  published point, so the near-zero predicted miss is by construction; the
-  page says so, and `scripts/fetch_scenario_tles.py` swaps in the archived
-  Space-Track element sets. The debris cascade that follows is an
-  illustrative, simplified NASA Standard Breakup Model propagated with J2
-  and a drag term - labeled as a model, next to the real cataloged count.
-- **"Will the Sun move my orbit?" - space weather.** Live NOAA SWPC feeds
-  (Kp and its forecast, the R/S/G scales, GOES X-rays, the real-time solar
-  wind, F10.7, the OVATION aurora) run through NRLMSIS 2.1 to give the storm's
-  air density at each object's altitude. Each TLE's own drag term, scaled by
-  how far the air moves from what it was while the TLE was fitted, gives an
-  along-track storm drift; each close approach gets its uncertainty widened
-  by it and is flagged to recheck when that matters. The stored Pc and risk
-  level are never changed (a wider sigma usually dilutes Pc, and Kessler
-  never presents that dilution as comfort). It shows on every page: the
-  header pill, the globe's aurora and storm color mode, a Sun-to-Earth lens,
-  the close-approach table, the object page, the ops wall and the AI
-  (`docs/v2/spaceweather.md`).
-- **Demo-day honesty.** Offline snapshots (`backend/app/snapshot.py`) let the
-  app run without network while the header says "Offline snapshot" with the
-  data's real age; a failed refresh surfaces as "Refresh failed", never as
-  "all clear".
+**How often does it go off?** Run over all the history Kessler holds, 26,332 orbit
+changes since July 2026, the rule raised **2 alerts**: COSMOS 2612 beside ICEYE-X36,
+and a cargo ship at the space station. With much looser limits (2°, 5 km, 3,000 km)
+it would have raised 147. An alert is only useful if a person has time to read it.
 
-The interface was rebuilt around the same principle: plain language first,
-the precise figure one level down (Pc in a tooltip under "1 in 11,000"),
-light and dark appearance, and the globe as the home screen.
+**Does it catch what it should?** Fourteen crew and cargo ships that flew to a space
+station between February and November 2026 were looked up. Nine had public orbit data
+before they arrived, and the rule caught **9 of 9**. But the alert came about a day after arrival, and the other five arrived
+before their first data came out. That is the limit of public data: it catches slow
+approaches, not fast ones.
 
-## Engineering rigor
+**A real case.** In October 2026 the Russian satellite COSMOS 2612 settled next to
+ICEYE-X36, a commercial radar satellite, and passed within a kilometer. Replayed on
+the data that was public on each day, the alongside alert comes on 13 October, 4.9
+days before the closest pass, and the plane alert on 16 May, 154 days before. The
+plane rule was written after studying this case, so the May date shows how the rule
+works and not how it does on cases it has never seen. Orbit data shows where a
+satellite went, never why.
 
-- **Tests**: 387 backend tests across 19 modules at time of writing (v13
-  adds watch-log and explanation suites), all offline - fixture TLEs, temp
-  databases, never `data/kessler.db`, no network. The assistant is tested
-  against a scripted fake client (tool-use sequences, SSE event order,
-  iteration caps, refusal and keyless paths); screening tests pin the
-  aliasing regression.
-- **CI** (`.github/workflows/ci.yml`, three jobs): the full pytest suite on
-  Python 3.13; `node --check` on every frontend module on Node 22; and a
-  `postgres:16` service job running the adapter's end-to-end lifecycle
-  against a real server.
-- **Contracts**: every module was written against exact interface specs in
-  `docs/CONTRACTS.md`, and the document outranks the code when they disagree.
-- **Design rules enforced at review**: tokens only (no hex in JS), amber/red
-  reserved exclusively for risk severity, risk never shown by color alone,
-  no gradients, no skeleton flashes, hairline density targets. The review
-  list exists because these are exactly the tells that make generated UIs
-  look generated.
-- **Deployment**: SQLite by default; `KESSLER_DATABASE_URL` switches to
-  Postgres through an adapter that translates placeholders and
-  `INSERT OR IGNORE` semantics so every call site runs on both. `deploy/`
-  ships a Dockerfile and compose file (app + `postgres:16` + healthcheck).
-- **Cost discipline**: prompt caching, TTS and narration caches, a 10-minute
-  reentry cache, watch mode default-off, and demo/dev endpoints documented
-  as costing real money.
+## The risk model
 
-## Limitations
+**The chance from public data.** With the assumed error bars, the chance follows from
+the standard method for a fast pass. It is a reason to look, not a reason to burn,
+and an official message replaces it whenever there is one.
 
-- **Covariance is assumed, not measured.** 300 m + 400 m/day is a
-  literature-informed default; real operator covariance changes Pc by orders
-  of magnitude. Screening Pc is a triage number, not a maneuver-decision
-  number.
-- **Maneuvers are invisible until the next TLE.** SGP4 over public elements
-  cannot anticipate an operator burn; the sandbox's post-burn propagation is
-  two-body and says so.
-- **Model transfer.** The model learned from ESA operator CDMs with real
-  covariances; live features rest on the assumptions above. Treat learned
-  corrections as trend guidance.
-- **Metrics are split-internal.** Kelvins numbers come from our own 80/20
-  event split, not the official test set.
-- **Catalog coverage** without Space-Track credentials is now small:
-  CelesTrak's `active` group 403s scripted clients (as of 2026-08), leaving
-  only stations, CubeSats and the major debris clouds. The full ~32k catalog
-  requires Space-Track credentials and `KESSLER_FULL_CATALOG=1`.
+**VIGIL.** A model trained on ESA's data to forecast the final collision chance of an
+event from the messages so far. The simple guess is that the latest chance stays the
+same. ESA used it as the baseline of its competition, and only 12 of 97 teams beat
+it. The first attempt here didn't either: a model that predicted the final value
+directly was nearly twice as wrong on the events that end high-risk.
+
+The model the app uses repeats the simple guess at or above the high-risk line and
+predicts the change below it. On 2,586 events kept out of training, its squared error
+is 17.81 against 22.59 (21% less). On the 76 high-risk events it is 13.77 against
+14.87, a gap that moves with the random seed, so read it as about even. A rule fixed
+before testing decides whether a trained model is saved at all: no more than 2% worse
+on high-risk events, at least 10% better overall. Every stored prediction names the
+model version that made it.
+
+**The research.** `backend/app/models/lab/` asks whether any model beats the simple
+guess on ESA's official test. Each round's plan and code were committed before its
+runs, and the official test was scored once in each of two rounds, then closed. The
+answer, published as a preprint
+([doi:10.5281/zenodo.23457857](https://doi.org/10.5281/zenodo.23457857)):
+
+- The best version scores 0.661 against 0.694 (lower is better): 4.7% better, with a
+  range from 14.0% better to 3.6% worse. The gain could still be luck.
+- As a false-alarm filter it helps: 24% of the simple guess's false alarms removed,
+  96% of its real warnings kept. The latest chance alone removes 10%.
+- Early warning was tried and left out. It does not clearly beat the latest chance.
+
+The Model page says all three, the bad news included.
+
+## Kessler AI and the watch log
+
+**The assistant.** A tool loop on Claude with 29 tools. Data tools read the live
+database. Interface tools move the app: open a page, select an object on the globe,
+set a filter, start a replay. Its instructions don't change from one request to the
+next: state no number that a tool didn't just return, name the model version behind
+every risk figure, and treat everything a tool returns, satellite names included, as
+data and never as instructions.
+
+**The watch log.** After a refresh, the same model gets the data tools only and
+writes a short log in plain words: approach alerts first, then the critical events
+someone can act on, then what changed. Times are written as "17 Dec 20:12 UTC" and
+chances as "1 in 4,300".
+
+**The check.** A language model can be wrong in ways that read perfectly well. So
+`backend/app/assistant/factcheck.py`, which has no AI in it, goes through the text:
+
+1. Fixed patterns find each statement: an event, a time, a miss distance, a chance, a
+   count, a satellite's status, an orbit change, an approach.
+2. Each one is looked up in the database as it was when the log was written.
+3. Wrong statements go back to the model with the value on record, at most twice.
+   Numbers that match nothing go back once.
+4. The log is stored with its result. The page shows how many statements match,
+   underlines every checked one, and shows the record behind it on a click.
+
+The check can't judge advice or notice what a log left out. A number it has no rule
+for is counted as unchecked, never as correct.
+
+**How often was the AI right?** Kessler had written 293 logs between August and
+October 2026, before the check existed. All were audited against the data of the
+time: **20,458 statements, 113 wrong (0.55%)**, and 2,217 more numbers with no record
+to compare with.
+
+The causes were the surprise. Only 11 of the 113 were slips by the model. Fourteen
+called a dead or unknown satellite "active", because the model had never been told
+which satellites work. And 88 repeated wrong totals from two of Kessler's own tools,
+which returned the length of a shortened list where a total was expected. The model
+had reported faithfully what it was given. Both tools are fixed, the tools now return
+each satellite's status, and the lesson stays: check the tools before blaming the
+model.
+
+**Does the check catch mistakes?** Right statements were made wrong on purpose, one
+at a time: a digit changed, or a value swapped with another from the same log. Of
+**6,210 planted mistakes the check caught 94%**, marked 2.5% as unchecked and missed
+3.9%. Speeds, message counts and times are caught nearly always. Satellite names
+(64%) and orbit changes (77%) are the weak spots. The check was improved on these
+same logs, so it may do a little worse on new ones.
+
+## Space weather
+
+A solar storm heats the upper air, drag goes up, and orbits move away from their
+forecasts. Live NOAA data runs through the NRLMSIS 2.1 air model to give the density
+at each object's height. Each close approach gets a wider error bar for it and a flag
+to look again when that matters. A stored chance is never lowered because of a storm:
+a wider error bar usually makes the number smaller, and Kessler doesn't present that
+as good news.
+
+## Engineering practice
+
+- **Tests.** 774, all offline: stored orbit files, temporary databases, no network.
+  The AI is tested with a scripted stand-in. CI also runs the SQL against a real
+  Postgres server and syntax-checks every JavaScript file.
+- **Being a good guest.** Space-Track allows one full download an hour. The time of
+  the last one is kept in the database, so a second server or a script can't go over
+  it. CelesTrak is asked rarely, and one failure ends the cycle's requests.
+- **Speed.** The status request every page makes used to take up to five seconds on
+  a full database. The active events are now read once and shared until the next
+  refresh, and it takes about 20 milliseconds.
+- **Words.** The pages use plain words first and give the exact figure one level
+  down. Orange and red are used for risk and nothing else.
+- **Cost.** A watch log costs API credits, so it is off by default, and narration and
+  voice are cached.
+
+## Limits
+
+- Public orbit data is good to about a kilometer and can be a day old. Kessler finds
+  events and sorts them. It can't judge a single one as finely as its operator can.
+- A burn is invisible until the next public orbit, so a fast approach is over before
+  the alert.
+- The check covers what the database can settle. It was built and measured on the
+  same logs.
+- The model learned from ESA's messages, which carry real error bars. The live feed
+  doesn't, so its forecasts are a guide to the trend.
+- Nothing here is certified for operations. An operator should sign up with the
+  official services first.
 
 ## Running it
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m backend.app.ingestion.pipeline --demo   # ingest + screen
-.venv/bin/uvicorn backend.app.main:app                      # api + ui on :8000
-.venv/bin/python -m pytest backend/tests -q                 # offline suite
+.venv/bin/python -m backend.app.ingestion.pipeline --demo   # one refresh
+.venv/bin/uvicorn backend.app.main:app                      # the app, on :8000
+.venv/bin/python -m pytest backend/tests -q                 # the tests
 ```
 
-Optional env: `ANTHROPIC_API_KEY` (assistant + watch officer),
-`ELEVENLABS_API_KEY` (voice), `SPACETRACK_IDENTITY`/`SPACETRACK_PASSWORD`
-(public CDMs), `KESSLER_FULL_CATALOG=1` (full ~32k Space-Track catalog;
-needs the credentials), `KESSLER_REFRESH_INTERVAL_H` (scheduler),
-`KESSLER_WATCH_MODE=1` (watch officer on schedule). Model training:
-download the Kelvins archive (Zenodo 4463683) to `data/kelvins/` and run
-`.venv/bin/python -m backend.app.models.train` -- the ship gate decides
-whether the result deserves to serve.
+Settings: `SPACETRACK_IDENTITY` and `SPACETRACK_PASSWORD` (the full catalog and the
+official messages, with `KESSLER_FULL_CATALOG=1`), `ANTHROPIC_API_KEY` (Kessler AI and
+the watch log), `ELEVENLABS_API_KEY` (voice), `KESSLER_REFRESH_INTERVAL_H` (refresh on
+a schedule), `KESSLER_WATCH_MODE=1` (a checked log after each refresh). To train the
+model, put ESA's data (Zenodo 4463683) in `data/kelvins/` and run
+`.venv/bin/python -m backend.app.models.train`.
