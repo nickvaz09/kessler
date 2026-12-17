@@ -8,6 +8,7 @@
   <title>Kessler · Overview</title>
   <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="%239aa8b8" stroke-width="1.4"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="%235c6875" stroke-width="1.4"/></g><circle cx="12" cy="12" r="1.3" fill="%239aa8b8"/><circle cx="19.2" cy="13.8" r="0.95" fill="%23dbe2ea"/></svg>'>
   <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/watchkit.css">
   <link rel="stylesheet" href="css/pages/dashboard.css">
   <link rel="stylesheet" href="css/simulator.css">
   <link rel="stylesheet" href="css/assistant.css">
@@ -17,6 +18,7 @@
   <a class="brand" href="/" aria-label="Kessler home"><svg class="brand-mark" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke-width="1.2"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="var(--k-mark-ring)"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="var(--k-mark-ring-2)"/></g><circle cx="12" cy="12" r="1.3" fill="var(--k-mark-ring)"/><circle cx="19.2" cy="13.8" r="0.95" fill="var(--k-mark-sat)"/></svg><span class="brand__word">Kessler</span></a>
   <nav class="topnav" aria-label="Primary">
     <a href="/" class="active" aria-current="page">Overview</a>
+    <a href="/watch.html">Watch</a>
     <a href="/alerts.html">Alerts</a>
     <a href="/fleet.html">Fleet</a>
     <a href="/replay.html">Time Machine</a>
@@ -24,8 +26,6 @@
     <a href="/about.html">About</a>
   </nav>
   <div class="topbar__right">
-    <span id="hdr-status"></span>
-    <a class="wall-link" href="/wall.html">Ops wall</a>
     <span class="live-pill" id="live-pill" role="status"><span class="live-pill__dot"></span><span class="live-pill__text">Connecting…</span></span>
     <span id="utc-clock"></span>
     <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle appearance"></button>
@@ -87,20 +87,24 @@
     <section class="hero-card glass k-rise" style="--d:80ms" aria-labelledby="hero-window">
       <div class="hero-card__eyebrow" id="hero-window">Next 72 hours</div>
       <div class="hero-risks">
-        <button class="hero-risk hero-risk--elevated is-lead" type="button" id="stat-tile-elevated" disabled
+        <button class="hero-risk hero-risk--critical is-lead" type="button" id="stat-tile-critical" disabled
+                aria-label="Show these close approaches in the table"
+                title="Chance of collision of 1 in 10,000 or higher (Pc ≥ 1e-4), with a working satellite on at least one side">
+          <span class="hero-risk__value" id="stat-critical">—</span>
+          <span class="hero-risk__label" data-one="critical close approach someone can act on" data-many="critical close approaches someone can act on">critical close approaches someone can act on</span>
+          <span class="hero-risk__sub" id="stat-critical-sub">Chance of collision 1 in 10,000 or higher</span>
+        </button>
+        <button class="hero-risk hero-risk--elevated" type="button" id="stat-tile-elevated" disabled
                 aria-label="Show elevated close approaches in the table"
                 title="Chance of collision of 1 in a million or higher (Pc ≥ 1e-6)">
           <span class="hero-risk__value" id="stat-elevated">—</span>
           <span class="hero-risk__label" data-one="elevated close approach" data-many="elevated close approaches">elevated close approaches</span>
-          <span class="hero-risk__sub">Chance of collision 1 in a million or higher</span>
         </button>
-        <button class="hero-risk hero-risk--critical" type="button" id="stat-tile-critical" disabled
-                aria-label="Show critical close approaches in the table"
-                title="Chance of collision of 1 in 10,000 or higher (Pc ≥ 1e-4)">
-          <span class="hero-risk__value" id="stat-critical">—</span>
-          <span class="hero-risk__label" data-one="critical close approach" data-many="critical close approaches">critical</span>
-          <span class="hero-risk__sub">Chance of collision 1 in 10,000 or higher</span>
-        </button>
+        <a class="hero-risk hero-approach" id="stat-approach" href="/watch.html#approaches" hidden>
+          <span class="hero-risk__value" id="stat-approach-n">—</span>
+          <span class="hero-risk__label" id="stat-approach-text"></span>
+          <span class="hero-approach__sub" id="stat-approach-sub"></span>
+        </a>
       </div>
       <dl class="hero-facts">
         <div class="hero-fact">
@@ -139,28 +143,58 @@
     </span>
   </div>
 
-  <!-- right: selected object, changes, watch log - one glass sheet that
-       scrolls internally; each section collapses -->
+  <!-- right: selected object (only while there is one), the watch log,
+       approaches, changes, space weather - one glass sheet that scrolls
+       internally; each section folds -->
   <aside class="stage__side glass k-rise" style="--d:140ms" id="stage-side" aria-label="Details">
-    <section class="sheet-sec" id="sel-panel">
+    <section class="sheet-sec" id="sel-panel" hidden>
       <div class="sheet-sec__hd">
         <button class="sheet-sec__toggle" type="button" aria-expanded="true" aria-controls="sel-body">
           <span class="sheet-sec__title">Selected object</span>
           <svg class="sheet-sec__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button class="sheet-sec__close" type="button" id="sel-clear" hidden aria-label="Clear selection" title="Clear selection">
+        <button class="sheet-sec__close" type="button" id="sel-clear" aria-label="Clear selection" title="Clear selection">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
       </div>
-      <div class="sheet-sec__bd" id="sel-body">
-        <div class="sel-empty">
-          <p>Select any object to see its orbit and close approaches.</p>
-          <p class="sel-empty__hint">Drag to rotate · hold Ctrl or ⌘ and scroll to zoom</p>
-        </div>
+      <div class="sheet-sec__bd" id="sel-body"></div>
+    </section>
+    <!-- the AI's latest log in plain words, with its checks (js/watchkit.js);
+         the full log is on the Watch page -->
+    <section class="sheet-sec" id="watchlog-panel" hidden>
+      <div class="sheet-sec__hd">
+        <button class="sheet-sec__toggle" type="button" aria-expanded="true" aria-controls="watchlog-body">
+          <span class="sheet-sec__title">Watch log</span>
+          <span class="sheet-sec__meta" id="watchlog-meta"></span>
+          <svg class="sheet-sec__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </div>
+      <div class="sheet-sec__bd" id="watchlog-body"></div>
+    </section>
+    <!-- satellites that moved in next to another operator's (/approaches) -->
+    <section class="sheet-sec" id="approach-panel" hidden>
+      <div class="sheet-sec__hd">
+        <button class="sheet-sec__toggle" type="button" aria-expanded="true" aria-controls="approach-body">
+          <span class="sheet-sec__title">Approach watch</span>
+          <span class="sheet-sec__meta" id="approach-meta"></span>
+          <svg class="sheet-sec__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="sheet-sec__bd" id="approach-body"></div>
+    </section>
+    <!-- what changed since the last refresh (/changes) -->
+    <section class="sheet-sec" id="changes-panel" hidden>
+      <div class="sheet-sec__hd">
+        <button class="sheet-sec__toggle" type="button" aria-expanded="true" aria-controls="changes-body">
+          <span class="sheet-sec__title">Changes</span>
+          <span class="sheet-sec__meta" id="changes-meta"></span>
+          <svg class="sheet-sec__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="sheet-sec__bd" id="changes-body"></div>
     </section>
     <!-- space weather (js/spaceweather.js): live NOAA conditions and what
-         they do to orbits - hidden until /spaceweather answers -->
+         they do to orbits; folded away while the Sun is quiet -->
     <section class="sheet-sec sw-sec" id="sw-panel" hidden>
       <div class="sheet-sec__hd">
         <button class="sheet-sec__toggle" type="button" aria-expanded="true" aria-controls="sw-body">
@@ -185,30 +219,6 @@
         <button class="btn btn--xs sw-open" type="button" id="sw-open">See it from the Sun</button>
         <p class="sw-src" id="sw-src"></p>
       </div>
-    </section>
-    <!-- run-over-run diff from /changes - hidden until the endpoint
-         answers (pre-restart backends 404 it) -->
-    <section class="sheet-sec" id="changes-panel" hidden>
-      <div class="sheet-sec__hd">
-        <button class="sheet-sec__toggle" type="button" aria-expanded="true" aria-controls="changes-body">
-          <span class="sheet-sec__title">Changes</span>
-          <span class="sheet-sec__meta" id="changes-meta"></span>
-          <svg class="sheet-sec__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
-      <div class="sheet-sec__bd" id="changes-body"></div>
-    </section>
-    <!-- AI change-of-watch entries from /watchlog - hidden until the
-         endpoint answers (pre-restart backends 404 it) -->
-    <section class="sheet-sec is-collapsed" id="watchlog-panel" hidden>
-      <div class="sheet-sec__hd">
-        <button class="sheet-sec__toggle" type="button" aria-expanded="false" aria-controls="watchlog-body">
-          <span class="sheet-sec__title">Watch log</span>
-          <span class="sheet-sec__meta">Notes from the AI on shift</span>
-          <svg class="sheet-sec__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
-      <div class="sheet-sec__bd" id="watchlog-body"></div>
     </section>
   </aside>
 
@@ -305,6 +315,8 @@
           <input type="search" class="input" id="conj-search" placeholder="Filter by name or NORAD ID"
                  autocomplete="off" spellcheck="false" aria-label="Filter close approaches by object name or NORAD ID">
         </div>
+        <button class="btn conj-who" type="button" id="conj-who" aria-pressed="false"
+                title="Hide pairs where both objects are debris, rocket bodies or dead satellites">Someone can act</button>
         <span class="seg conj-risk-seg" id="conj-risk-seg" role="group" aria-label="Filter by risk level">
           <button class="btn is-active" type="button" data-risk="" aria-pressed="true">All</button>
           <button class="btn" type="button" data-risk="critical" aria-pressed="false">Critical</button>
@@ -336,7 +348,7 @@
             <th class="num" title="Time until closest approach">In</th>
             <th>Object</th>
             <th>Passes near</th>
-            <th class="num th-sort" data-sort="cdms" tabindex="0" title="Conjunction data messages (CDMs) received">Messages<span class="sort-ind"></span></th>
+            <th title="Whether anyone could move one of the two objects">Who can act</th>
           </tr>
         </thead>
         <tbody id="conj-tbody">
@@ -354,12 +366,14 @@
   <span id="demo-flag" hidden>Includes demo CDM sequences</span>
   <span id="sl-auto" hidden></span>
   <span class="spacer"></span>
+  <a href="/wall.html">Ops wall</a>
   <span>Kessler · AI collision risk for satellites</span>
 </footer>
 
 <script src="js/theme.js"></script>
 <script src="js/format.js"></script>
 <script src="js/api.js"></script>
+<script src="js/watchkit.js"></script>
 <script src="js/dropdown.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/sparkline.js"></script>

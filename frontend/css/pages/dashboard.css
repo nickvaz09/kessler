@@ -288,6 +288,10 @@
   border-radius: 0 0 12px 12px;
   padding-top: 10px;
 }
+.hero-approach { grid-template-columns: auto minmax(0, 1fr); }
+.hero-approach:hover { text-decoration: none; background: var(--k-hover); }
+.hero-approach .hero-risk__value { color: var(--k-elevated); }
+.hero-approach__sub { grid-column: 2; font-size: 12.5px; color: var(--k-text-3); }
 .hero-risk__value.is-elevated { color: var(--k-elevated); }
 .hero-risk__value.is-critical { color: var(--k-critical); }
 .hero-risk__value.is-ok { color: var(--k-ok); }
@@ -414,10 +418,6 @@
 .sheet-sec.is-collapsed .sheet-sec__bd { display: none; }
 
 /* --- selected object -------------------------------------------------------- */
-
-.sel-empty { padding: 2px 0 2px; }
-.sel-empty p { font-size: 14px; color: var(--k-text-2); line-height: 1.45; }
-.sel-empty .sel-empty__hint { margin-top: 4px; font-size: 12.5px; color: var(--k-text-3); }
 
 .sel-body-in { animation: sel-in var(--k-med) var(--k-ease); }
 @keyframes sel-in { from { opacity: 0; transform: translateY(4px); } }
@@ -572,44 +572,17 @@
 .chg-dsma { flex: none; color: var(--k-text-2); font-variant-numeric: tabular-nums; }
 .chg-empty { padding: 6px 0; font-size: 13.5px; color: var(--k-text-3); text-align: left; }
 
-/* --- watch log ---------------------------------------------------------------- */
+/* --- watch log + approach watch (js/watchkit.js) -------------------------------- */
 
-.wl-entry { padding: 8px 0 10px; border-bottom: 1px solid var(--k-grid); }
-.wl-entry:first-child { padding-top: 0; }
-.wl-entry:last-child { border-bottom: 0; padding-bottom: 0; }
-.wl-hd {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-bottom: 4px;
-}
-.wl-time { font-size: 12.5px; font-weight: 600; color: var(--k-text-2); font-variant-numeric: tabular-nums; }
-.wl-model { font-size: 12px; color: var(--k-text-3); }
-.wl-body {
-  max-height: 280px;
-  overflow-y: auto;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--k-text);
-}
-.wl-body p { margin: 0 0 6px; }
-.wl-body p:last-child { margin-bottom: 0; }
-.wl-body ul { margin: 0 0 6px; padding-left: 17px; }
-.wl-body ul:last-child { margin-bottom: 0; }
-.wl-body li { margin: 3px 0; }
-.wl-body strong { font-weight: 600; }
-.wl-body code {
-  font-family: var(--k-code);
-  font-size: 11.5px;
-  background: var(--k-hover);
-  border-radius: 5px;
-  padding: 1px 4px;
-}
-.wl-body a { text-decoration: underline; text-underline-offset: 2px; }
-.wl-entry--older { padding: 6px 0; }
-.wl-entry--older .wl-hd { margin: 0; }
-.wl-empty { font-size: 13.5px; color: var(--k-text-3); padding: 4px 0; }
+.log--sheet { font-size: 14px; line-height: 1.55; }
+.sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; font-weight: 500; }
+.sheet-note { font-size: 14px; color: var(--k-text-2); }
+.sheet-small { margin-top: 8px; font-size: 12px; color: var(--k-text-3); font-variant-numeric: tabular-nums; }
+.ap-mini { display: block; position: relative; margin: 0 -8px; padding: 7px 8px 7px 24px; border-radius: 10px; color: var(--k-text); }
+.ap-mini:hover { background: var(--k-hover); text-decoration: none; }
+.ap-mini::before { content: ''; position: absolute; left: 9px; top: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--k-elevated); }
+.ap-mini strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.ap-mini span { font-size: 12.5px; color: var(--k-text-3); }
 
 /* --- bottom: control dock ------------------------------------------------------ */
 
@@ -884,6 +857,8 @@ h2.panel__title { font-size: 17px; font-weight: 650; letter-spacing: -0.018em; }
   -webkit-appearance: none;
   appearance: none;
 }
+.conj-who { height: 32px; border-radius: 999px; padding: 0 14px; font-size: 13px; }
+.conj-who.is-active { background: var(--k-accent-soft); color: var(--k-accent); }
 .conj-risk-seg { border-radius: 999px; }
 .conj-risk-seg .btn { border-radius: 999px; padding: 0 12px; }
 .conj-export { height: 32px; border-radius: 999px; padding: 0 14px; font-size: 13px; }
@@ -1060,6 +1035,34 @@ button.drawer-link { appearance: none; border: 0; font-family: inherit; cursor: 
 .why-note { font-size: 13px; line-height: 1.5; color: var(--k-text-2); }
 .why-units { margin-top: 6px; font-size: 11.5px; color: var(--k-text-3); }
 
+/* phones: each close approach is a small card, names included */
+@media (max-width: 700px) {
+  .conj-tbl, .conj-tbl tbody, .conj-tbl tr.drawer, .conj-tbl tr.drawer > td { display: block; }
+  .conj-tbl thead { display: none; }
+  .conj-tbl tr[data-id] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 14px;
+    padding: 13px 16px 13px 18px;
+    border-bottom: 1px solid var(--k-grid);
+  }
+  .conj-tbl tr[data-id] > td { display: block; height: auto; padding: 0; border: 0; background: none; }
+  .conj-tbl tr.row--critical { box-shadow: inset 3px 0 0 var(--k-critical); }
+  .conj-tbl tr.row--elevated { box-shadow: inset 3px 0 0 var(--k-elevated); }
+  .conj-tbl tr.row--expanded { background: var(--k-surface-2); }
+  .conj-tbl tr[data-id] > td:nth-child(3),
+  .conj-tbl tr[data-id] > td:nth-child(5),
+  .conj-tbl tr[data-id] > td:nth-child(6) { display: none; }
+  .conj-tbl tr[data-id] > td:nth-child(1) { order: 1; }
+  .conj-tbl tr[data-id] > td:nth-child(2) { order: 2; }
+  .conj-tbl tr[data-id] > td:nth-child(8) { order: 3; grid-column: 1; margin-top: 5px; }
+  .conj-tbl tr[data-id] > td:nth-child(4) { order: 4; align-self: end; }
+  .conj-tbl tr[data-id] > td:nth-child(9) { order: 5; grid-column: 1; }
+  .conj-tbl tr[data-id] > td:nth-child(7) { order: 6; }
+  .conj-tbl tr[data-id] > td:nth-child(10) { order: 7; grid-column: 1 / -1; margin-top: 5px; }
+  .conj-tbl .td-obj a { font-size: 15px; }
+}
+
 /* --- responsive ---------------------------------------------------------------- */
 
 @media (max-width: 1280px) {
@@ -1164,7 +1167,7 @@ button.drawer-link { appearance: none; border: 0; font-family: inherit; cursor: 
 .ta-name, .globe-tip__name { font-variant-numeric: normal; }
 
 /* light theme: glass over the dark stage reads cleaner nearly opaque */
-:root[data-theme="light"] .stage .glass { background: var(--k-glass-strong); }
+:root[data-theme="light"] .stage .glass { background: rgba(255, 255, 255, 0.94); }
 
 /* small screens: a compact summary so the globe starts near the fold */
 @media (max-width: 900px) {
@@ -1173,7 +1176,6 @@ button.drawer-link { appearance: none; border: 0; font-family: inherit; cursor: 
   .hero-risk.is-lead { padding-bottom: 6px; }
   .hero-risk.is-lead .hero-risk__value { font-size: 44px; }
   .hero-risk.is-lead .hero-risk__label { font-size: 16px; margin-top: 4px; }
-  .hero-risk.is-lead .hero-risk__sub { display: none; }
   .hero-risk:not(.is-lead) { padding-top: 8px; padding-bottom: 4px; }
   .hero-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 8px; padding-top: 10px; }
   .hero-fact dd { font-size: 14px; }

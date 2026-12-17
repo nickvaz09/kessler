@@ -68,13 +68,17 @@
   const KNOWN_LEVELS = { critical: true, elevated: true, nominal: true };
 
   const els = {
-    hdrStatus: document.getElementById('hdr-status'),
     errorBanner: document.getElementById('error-banner'),
     statCatalog: document.getElementById('stat-catalog'),
     statActive: document.getElementById('stat-active'),
     statActiveLabel: document.getElementById('stat-active-label'),
     statElevated: document.getElementById('stat-elevated'),
     statCritical: document.getElementById('stat-critical'),
+    statCriticalSub: document.getElementById('stat-critical-sub'),
+    statApproach: document.getElementById('stat-approach'),
+    statApproachN: document.getElementById('stat-approach-n'),
+    statApproachText: document.getElementById('stat-approach-text'),
+    statApproachSub: document.getElementById('stat-approach-sub'),
     statIngest: document.getElementById('stat-ingest'),
     statIngestSub: document.getElementById('stat-ingest-sub'),
     statModel: document.getElementById('stat-model'),
@@ -100,6 +104,7 @@
     conjThead: document.getElementById('conj-thead'),
     conjSearch: document.getElementById('conj-search'),
     conjRisk: document.getElementById('conj-risk'),
+    conjWho: document.getElementById('conj-who'),
     globeFilters: document.getElementById('globe-filters'),
     globeSearch: document.getElementById('globe-search'),
     globeTypeahead: document.getElementById('globe-typeahead'),
@@ -124,6 +129,10 @@
     timelineMeta: document.getElementById('timeline-meta'),
     watchlogPanel: document.getElementById('watchlog-panel'),
     watchlogBody: document.getElementById('watchlog-body'),
+    watchlogMeta: document.getElementById('watchlog-meta'),
+    approachPanel: document.getElementById('approach-panel'),
+    approachMeta: document.getElementById('approach-meta'),
+    approachBody: document.getElementById('approach-body'),
     stage: document.getElementById('stage'),
     stageSide: document.getElementById('stage-side'),
     stageDock: document.getElementById('stage-dock'),
@@ -150,15 +159,18 @@
   let currentView = [];    /* rows as last rendered (post-filter/sort) - CSV export */
   let loadingMore = false; /* a LOAD MORE page fetch is in flight */
   const LOAD_PAGE = 200;   /* LOAD MORE page size (poll's first fetch stays 1000) */
-  let visibleRows = LOAD_PAGE; /* table render cap - LOAD MORE raises it */
+  const ROW_STEP = window.innerWidth < 700 ? 15 : 50;   /* rows shown per step */
+  let visibleRows = ROW_STEP; /* table render cap - LOAD MORE raises it */
 
   /* conjunction table view state (client-side over conjItems) */
   let tableSearch = '';
   let tableRisk = '';      /* '' | 'critical' | 'elevated' | 'nominal' */
-  let riskFetched = null;  /* {level, items, count} - server-side page for the
-                              active risk filter (the 1000-row poll page is
+  let tableWho = false;    /* true = only pairs someone can act on */
+  let pageFetched = null;  /* {key, items} - server-side page for the active
+                              risk / who filter (the 1000-row poll page is
                               risk-desc, so low levels may have zero rows in it) */
-  let riskFetching = null; /* level currently being fetched, or null */
+  let pageFetching = null; /* filter key being fetched, or null */
+  const pageKey = () => (tableRisk || tableWho ? `${tableRisk}|${tableWho ? 'someone' : ''}` : '');
   let sortKey = null;      /* null = API order (risk desc, TCA asc) */
   let sortDir = 'desc';
 
@@ -299,7 +311,6 @@
 
   function renderStatus(st) {
     const model = String(st.model_version || '—');
-    /* #hdr-status is filled by theme.js (one format on every page) */
     const hours = st.window_hours != null ? st.window_hours : 72;
     els.heroWindow.textContent = `Next ${hours} hours`;
     els.statCatalog.textContent = FMT.num(st.catalog_size);
@@ -308,14 +319,21 @@
     els.statActiveLabel.textContent = 'All close approaches';
     const elev = Number(st.elevated_count) || 0;
     const crit = Number(st.critical_count) || 0;
+    /* the headline counts what someone can act on; pairs of dead objects are
+       listed but can't be moved by anyone */
+    const nobody = Number(st.critical_nobody) || 0;
+    const someone = crit - nobody;
     /* fresh = live data under 6 h old; a snapshot or stale catalog never
        earns the green all-clear */
     const ageMs = st.last_ingest_at ? Date.now() - Date.parse(st.last_ingest_at) : Infinity;
     const fresh = !!st.last_ingest_at && !st.last_run_error && !st.snapshot && ageMs < 6 * 3600e3;
     els.statElevated.textContent = FMT.num(st.elevated_count);
     els.statElevated.classList.toggle('is-elevated', elev > 0);
-    els.statCritical.textContent = FMT.num(st.critical_count);
-    els.statCritical.classList.toggle('is-critical', crit > 0);
+    els.statCritical.textContent = st.critical_count == null ? '—' : FMT.num(someone);
+    els.statCritical.classList.toggle('is-critical', someone > 0);
+    els.statCriticalSub.textContent = nobody
+      ? `${FMT.num(nobody)} more ${nobody === 1 ? 'is' : 'are'} between dead objects, which nobody can move.`
+      : 'Chance of collision 1 in 10,000 or higher';
     /* whichever matters more leads the card: critical when there is any */
     const critLead = crit > 0;
     els.statTileCritical.classList.toggle('is-lead', critLead);
@@ -323,7 +341,7 @@
     /* an honest all-clear only when the data is fresh */
     els.statElevated.classList.toggle('is-ok', !critLead && elev === 0 && fresh);
     riskLabel(els.statTileElevated, elev);
-    riskLabel(els.statTileCritical, crit);
+    riskLabel(els.statTileCritical, someone);
     /* tiles act as risk-filter shortcuts only while their count is non-zero */
     els.statTileElevated.disabled = !(elev > 0);
     els.statTileCritical.disabled = !(crit > 0);
@@ -432,7 +450,7 @@
         `title="Countdown ${FMT.esc(FMT.countdown(it.tca))}">${FMT.esc(humanIn(it.tca))}</td>` +
       `<td class="td-obj">${objectCell(it.primary)}</td>` +
       `<td class="td-obj">${objectCell(it.secondary)}</td>` +
-      `<td class="num td-num">${FMT.esc(FMT.num(it.cdm_count))}</td>`;
+      `<td>${KWatch.whoChip(it.who) || '<span class="faint">—</span>'}</td>`;
 
     const sparkCell = tr.querySelector('.td-spark');
     const values = sparkValues(it.pc_trend);
@@ -479,11 +497,10 @@
     miss: (it) => it.miss_distance_m,
     rel: (it) => it.relative_velocity_ms,
     tca: (it) => { const t = Date.parse(it.tca); return Number.isNaN(t) ? null : t; },
-    cdms: (it) => it.cdm_count,
   };
   const SORT_LABELS = {
     pc: 'collision chance', miss: 'miss distance', rel: 'speed',
-    tca: 'closest approach', cdms: 'messages',
+    tca: 'closest approach',
   };
 
   /* q is lowercased: name substring or norad prefix, primary or secondary */
@@ -511,11 +528,12 @@
      drawer re-attach and the countdown ticker keep working unchanged. */
   function applyTableView() {
     if (!hasData) return; /* keep the loading / error placeholder untouched */
-    let view = (tableRisk && riskFetched && riskFetched.level === tableRisk)
-      ? riskFetched.items : conjItems;
+    const key = pageKey();
+    let view = (key && pageFetched && pageFetched.key === key) ? pageFetched.items : conjItems;
     const q = tableSearch.trim().toLowerCase();
     if (q) view = view.filter((it) => matchesConj(it, q));
     if (tableRisk) view = view.filter((it) => safeLevel(it.risk_level) === tableRisk);
+    if (tableWho) view = view.filter((it) => it.who !== 'nobody');
     if (sortKey && SORT_GETTERS[sortKey]) {
       view = view.slice().sort(
         makeComparator(SORT_GETTERS[sortKey], sortDir === 'asc' ? 1 : -1));
@@ -525,15 +543,15 @@
        globe/timeline, but a thousand-row TABLE makes the page unscrollable;
        LOAD MORE reveals further rows before fetching further pages */
     renderTable(view.slice(0, visibleRows),
-      (q || tableRisk)
-        ? (riskFetching === tableRisk && tableRisk
-            ? 'Loading close approaches at this level…'
+      (q || key)
+        ? (key && pageFetching === key
+            ? 'Loading close approaches…'
             : 'No close approaches match this filter.')
         : null);
     const sortTxt = sortKey
       ? `sorted by ${SORT_LABELS[sortKey]}, ${sortDir === 'desc' ? 'high to low' : 'low to high'}`
       : 'highest risk first';
-    const filtered = !!(q || tableRisk);
+    const filtered = !!(q || key);
     els.conjMeta.textContent =
       `Showing ${FMT.num(Math.min(visibleRows, view.length))} of ` +
       `${FMT.num(filtered ? view.length : conjTotal)}` +
@@ -580,14 +598,14 @@
      through the same applyTableView re-filter. */
   function updateLoadMore() {
     const hidden = hasData && currentView.length > visibleRows;
-    /* with a risk filter active the view is its own server-side page -
+    /* with a risk or who filter active the view is its own server-side page -
        fetching further unfiltered pages would not grow it */
-    const more = hasData && (hidden || (!tableRisk && conjItems.length < conjTotal));
+    const more = hasData && (hidden || (!pageKey() && conjItems.length < conjTotal));
     els.loadMore.hidden = !more;
     if (more && !loadingMore) {
       const next = hidden
-        ? Math.min(LOAD_PAGE, currentView.length - visibleRows)
-        : Math.min(LOAD_PAGE, conjTotal - conjItems.length);
+        ? Math.min(ROW_STEP, currentView.length - visibleRows)
+        : Math.min(ROW_STEP, conjTotal - conjItems.length);
       els.loadMore.textContent = `Show ${FMT.num(next)} more`;
     }
   }
@@ -599,12 +617,12 @@
   async function onLoadMore() {
     if (loadingMore || !hasData) return;
     if (currentView.length > visibleRows) {
-      visibleRows += LOAD_PAGE;
+      visibleRows += ROW_STEP;
       applyTableView();
       return;
     }
-    if (tableRisk || conjItems.length >= conjTotal) return;
-    visibleRows += LOAD_PAGE;   /* the fetched page must actually appear */
+    if (pageKey() || conjItems.length >= conjTotal) return;
+    visibleRows += ROW_STEP;   /* the fetched page must actually appear */
     loadingMore = true;
     els.loadMore.disabled = true;
     els.loadMore.textContent = 'Loading…';
@@ -712,11 +730,17 @@
   /* stat-tile shortcut: point the risk select at a level. The dispatched
      change event is the SINGLE path - it keeps the custom dropdown's label
      in sync (a bare .value write updates neither the facade nor the view). */
-  function setRiskFilter(level) {
+  function setRiskFilter(level, someone) {
+    setWho(!!someone);
     els.conjRisk.value = level;
     els.conjRisk.dispatchEvent(new Event('change', { bubbles: true }));
     const panel = els.tbody.closest('.panel');
     if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function setWho(on) {
+    tableWho = on;
+    setPressed(els.conjWho, on);
   }
 
   /* the visible risk control is a segmented control mirroring the select */
@@ -727,28 +751,23 @@
     }
   }
 
-  /* fetch the active risk level server-side once per selection, so a level
-     with zero rows in the loaded risk-desc page never shows a lying empty
-     state (nominal always did; elevated once the elevated+critical count
-     topped the 1000-row poll cap) */
-  async function ensureRiskPage() {
-    const level = tableRisk;
-    if (!level || riskFetching === level) return;
-    if (riskFetched && riskFetched.level === level) return;
-    riskFetching = level;
+  /* fetch the active filter server-side once per selection, so a level with
+     zero rows in the loaded risk-desc page never shows a lying empty state
+     (nominal always did; elevated once the elevated+critical count topped the
+     1000-row poll cap) */
+  async function ensureFilterPage() {
+    const key = pageKey();
+    if (!key || pageFetching === key || (pageFetched && pageFetched.key === key)) return;
+    pageFetching = key;
     try {
-      const page = await API.conjunctions({ risk: level, limit: 1000 });
-      if (tableRisk !== level) return; /* filter changed while in flight */
-      riskFetched = {
-        level,
-        items: Array.isArray(page.items) ? page.items : [],
-        count: page.count != null ? page.count : null,
-      };
-      applyTableView();
+      const page = await API.conjunctions({
+        risk: tableRisk, who: tableWho ? 'someone' : '', limit: 1000 });
+      if (pageKey() !== key) return; /* filter changed while in flight */
+      pageFetched = { key, items: Array.isArray(page.items) ? page.items : [] };
     } catch (_) {
       /* keep the client-filtered view - partial but never wrong */
     } finally {
-      if (riskFetching === level) riskFetching = null;
+      if (pageFetching === key) pageFetching = null;
       applyTableView();
     }
   }
@@ -1649,16 +1668,6 @@
 
   /* --- selected object panel ------------------------------------------------- */
 
-  /* zoom needs Ctrl/⌘ + wheel (a plain wheel scrolls the page) or a pinch */
-  const COARSE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  const SEL_EMPTY_HTML =
-    '<div class="sel-empty">' +
-      '<p>Select any object to see its orbit and close approaches.</p>' +
-      `<p class="sel-empty__hint">${COARSE
-        ? 'Drag to rotate · pinch to zoom'
-        : 'Drag to rotate · hold Ctrl or ⌘ and scroll to zoom'}</p>` +
-    '</div>';
-
   function selStat(label, valueStr, title) {
     return `<div class="sel-stat"${title ? ` title="${FMT.esc(title)}"` : ''}>` +
       `<div class="sel-stat__label">${label}</div>` +
@@ -1696,11 +1705,8 @@
     setTimeout(syncEncBar, 0); /* encounter overlay arms right after its onSelect */
     const changed = (lastSel ? lastSel.norad : null) !== (sel ? sel.norad : null);
     lastSel = sel || null;
-    if (els.selClear) els.selClear.hidden = !sel;
-    if (!sel) {
-      els.selBody.innerHTML = SEL_EMPTY_HTML;
-      return;
-    }
+    els.selPanel.hidden = !sel;
+    if (!sel) return;
     const elems = sel.elements || {};
     const noradStr = String(sel.norad);
     const href = `object.html?id=${encodeURIComponent(noradStr)}`;
@@ -1846,9 +1852,10 @@
     if (!item) return;
     const q = tableSearch.trim().toLowerCase();
     const hidden = (q && !matchesConj(item, q)) ||
-      (tableRisk && safeLevel(item.risk_level) !== tableRisk);
+      (tableRisk && safeLevel(item.risk_level) !== tableRisk) ||
+      (tableWho && item.who === 'nobody');
     if (hidden) {
-      tableRisk = null;
+      setWho(false);
       tableSearch = '';
       els.conjRisk.value = '';
       els.conjRisk.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1857,7 +1864,7 @@
     applyTableView();
     const pos = currentView.findIndex((it) => it.id === id);
     if (pos >= visibleRows) {
-      visibleRows = Math.ceil((pos + 1) / LOAD_PAGE) * LOAD_PAGE;
+      visibleRows = Math.ceil((pos + 1) / ROW_STEP) * ROW_STEP;
       applyTableView();
     }
     const tr = els.tbody.querySelector(`tr[data-id="${id}"]`);
@@ -1969,87 +1976,62 @@
     if (lastChanges) renderChanges(lastChanges);
   }
 
-  /* --- WATCH LOG panel (AI change-of-watch entries, GET /watchlog) ----------- */
+  /* --- watch log and approach watch (js/watchkit.js, GET /watchlog, /approaches) */
 
-  /* Minimal safe markdown for watch summaries - the assistant.js idiom:
-     escape first (FMT.esc), then transform. Code spans are protected with
-     NUL-index placeholders (NULs stripped from the source first so entry
-     text can never forge one); internal links only (single leading '/'). */
-  function wlInline(escaped) {
-    const codes = [];
-    let s = escaped.replace(/\u0000/g, '').replace(/`([^`\n]+)`/g, (m, c) => {
-      codes.push(c);
-      return `\u0000${codes.length - 1}\u0000`;
-    });
-    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/\[([^\]\n]+)\]\((\/(?!\/)[^)\s]*)\)/g, '<a href="$2">$1</a>');
-    return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[Number(i)]}</code>`);
-  }
+  let logCheck = null;      /* the checks behind the log text on screen */
 
-  /* Bullets + paragraphs only - watch entries are terse bullet logs. */
-  function wlMarkdown(raw) {
-    const out = [];
-    let list = [];
-    let para = [];
-    const flushList = () => {
-      if (list.length) { out.push(`<ul>${list.join('')}</ul>`); list = []; }
-    };
-    const flushPara = () => {
-      if (para.length) { out.push(`<p>${para.join('<br>')}</p>`); para = []; }
-    };
-    for (const line of wlInline(FMT.esc(raw)).split('\n')) {
-      const t = line.trim();
-      const h = /^#{1,4} (.*)$/.exec(t);   /* the model may head with '## ...' */
-      if (h) { flushPara(); flushList(); out.push(`<p><strong>${h[1]}</strong></p>`); }
-      else if (/^[-*] /.test(t)) { flushPara(); list.push(`<li>${t.slice(2)}</li>`); }
-      else if (t === '') { flushPara(); flushList(); }
-      else { flushList(); para.push(t); }
-    }
-    flushPara();
-    flushList();
-    return out.join('');
-  }
-
-  /* "2026-08-17T06:00:12Z" -> "2026-08-17 06:00Z" (short UTC, minutes) */
-  function wlTime(iso) {
-    const s = String(iso || '');
-    return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) ? shortUtc(s) : '—';
-  }
-
-  function renderWatchlog(entries) {
-    if (!entries.length) {
-      els.watchlogBody.innerHTML =
-        '<div class="wl-empty">No notes yet. The AI writes one at the end of each scheduled shift.</div>';
+  /* the log's short, plain-words version, with its checked statements marked;
+     the full one is a click away */
+  function renderWatchlog(e) {
+    if (!e) {
+      els.watchlogMeta.textContent = '';
+      els.watchlogBody.innerHTML = '<p class="sheet-note">No log yet. The AI writes one after a data update.</p>';
       return;
     }
-    /* only the newest entry carries its body (scrollable via CSS max-height)
-       - earlier shifts collapse to header lines so the panel stays short */
-    els.watchlogBody.innerHTML = entries.map((e, i) =>
-      `<div class="wl-entry${i ? ' wl-entry--older' : ''}">` +
-        '<div class="wl-hd">' +
-          `<span class="wl-time">${FMT.esc(wlTime(e.created_at))}</span>` +
-          (e.model ? `<span class="wl-model">${FMT.esc(String(e.model))}</span>` : '') +
-          (i ? '<span class="wl-model">· earlier shift</span>' : '') +
-        '</div>' +
-        (i ? '' : `<div class="wl-body">${wlMarkdown(String(e.summary_md || ''))}</div>`) +
-      '</div>').join('');
+    const c = e.check;
+    const spoken = String(e.spoken || '');
+    logCheck = c ? (spoken ? { claims: c.spoken_claims, loose: c.spoken_loose } : c) : null;
+    els.watchlogMeta.textContent = FMT.rel(e.created_at);
+    els.watchlogBody.innerHTML =
+      `<div class="log log--sheet">${KWatch.renderLog(spoken || e.summary_md, logCheck)}</div>` +
+      `<div class="sheet-foot">${KWatch.badge(c)}<a href="/watch.html">Full log and checks</a></div>`;
   }
 
-  /* Same degrade contract as refreshChanges: 404 = pre-restart backend -
-     keep the panel hidden and try again next poll; other failures keep the
-     last rendered entries. An answering endpoint with an empty log shows
-     the panel with its empty state. */
-  async function refreshWatchlog() {
-    let data = null;
+  async function getJson(path) {
     try {
-      const res = await fetch('/watchlog?limit=5');
-      if (res.status === 404) { els.watchlogPanel.hidden = true; return; }
-      if (!res.ok) return;
-      data = await res.json();
-    } catch (_) { return; /* network fault - keep last state */ }
+      const res = await fetch(path);
+      return res.ok ? await res.json() : null;
+    } catch (_) { return null; /* network fault - keep the last state */ }
+  }
+
+  async function refreshWatchlog() {
+    const data = await getJson('/watchlog?limit=1');
     if (!data || !Array.isArray(data.entries)) return;
-    renderWatchlog(data.entries.slice(0, 5));
+    renderWatchlog(data.entries[0]);
     els.watchlogPanel.hidden = false;
+  }
+
+  async function refreshApproaches() {
+    const data = await getJson('/approaches');
+    if (!data || !Array.isArray(data.items)) return;
+    const open = data.items.filter((a) => a.status === 'active' && !a.expected);
+    const checked = data.checked_7d;
+    els.approachMeta.textContent = open.length ? `${FMT.num(open.length)} open` : 'Clear';
+    els.approachBody.innerHTML = (open.length
+      ? open.slice(0, 4).map((a) =>
+        `<a class="ap-mini" href="/watch.html#A${encodeURIComponent(a.id)}">` +
+          `<strong>${KWatch.approachTitle(a)}</strong>` +
+          `<span>Since ${FMT.esc(KWatch.dayOf(a.detected_at))} · nearest so far ${FMT.esc(KWatch.kmText(a.closest_km))}</span></a>`).join('')
+      : '<p class="sheet-note">No satellite has moved in next to another operator’s.</p>') +
+      `<p class="sheet-small">${FMT.num(checked.orbit_changes)} orbit changes checked in the last 7 days</p>`;
+    els.approachPanel.hidden = false;
+    els.statApproach.hidden = !open.length;
+    if (open.length) {
+      const a = open[0];
+      els.statApproachN.textContent = FMT.num(open.length);
+      els.statApproachText.textContent = open.length === 1 ? 'approach alert' : 'approach alerts';
+      els.statApproachSub.textContent = `${a.mover.name} is in ${a.target.name}’s orbit`;
+    }
   }
 
   /* --- polling ------------------------------------------------------------- */
@@ -2072,7 +2054,7 @@
       conjItems = items;
       conjTotal = conj.count != null ? conj.count : items.length;
       hasData = true;
-      if (tableRisk) { riskFetched = null; ensureRiskPage(); } /* keep filter fresh */
+      if (pageKey()) { pageFetched = null; ensureFilterPage(); } /* keep filter fresh */
       applyTableView(); /* renders through renderTable with filters/sort applied */
       clearError();
       if (globeReady) {
@@ -2086,7 +2068,8 @@
       els.tableWrap.classList.remove('is-refetching');
       refreshChanges();   /* on load + after every poll, success or not */
       refreshAnomalies(); /* maneuver-candidate subsection, same cadence */
-      refreshWatchlog();  /* AI watch-log entries, same cadence */
+      refreshWatchlog();
+      refreshApproaches();
     }
   }
 
@@ -2306,8 +2289,14 @@
     tableRisk = els.conjRisk.value;
     syncRiskSeg();
     applyTableView();
-    ensureRiskPage();
+    ensureFilterPage();
   });
+  els.conjWho.addEventListener('click', () => {
+    setWho(!tableWho);
+    applyTableView();
+    ensureFilterPage();
+  });
+  KWatch.wireChecks(els.watchlogBody, () => logCheck);
   if (els.conjRiskSeg) {
     els.conjRiskSeg.addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-risk]');
@@ -2317,11 +2306,9 @@
     });
   }
   if (els.stageSide) els.stageSide.addEventListener('click', onSheetClick);
-  if (els.selClear) {
-    els.selClear.addEventListener('click', () => {
-      if (globeReady) { try { KGlobe.select(null); } catch (_) { /* engine fault */ } }
-    });
-  }
+  els.selClear.addEventListener('click', () => {
+    if (globeReady) { try { KGlobe.select(null); } catch (_) { /* engine fault */ } }
+  });
   if (els.zoomGroup) els.zoomGroup.addEventListener('click', onZoomClick);
   if (els.encSim) els.encSim.addEventListener('click', onEncSim);
   window.addEventListener('resize', syncDrawerWidth);
@@ -2352,7 +2339,7 @@
     if (els.stageSide) ro.observe(els.stageSide);
   }
   els.statTileElevated.addEventListener('click', () => setRiskFilter('elevated'));
-  els.statTileCritical.addEventListener('click', () => setRiskFilter('critical'));
+  els.statTileCritical.addEventListener('click', () => setRiskFilter('critical', true));
   els.loadMore.addEventListener('click', onLoadMore);
   els.conjExport.addEventListener('click', onExportCsv);
   els.globeTypeGroup.addEventListener('click', onTypeToggle);
@@ -2381,7 +2368,6 @@
   if (typeof drawTimeline !== 'function') els.timelinePanel.hidden = true;
   drawStars();
   initGlobe();
-  if (!lastSel) els.selBody.innerHTML = SEL_EMPTY_HTML; /* pointer-aware zoom hint */
   applyUrlParams(); /* after initGlobe - ?sel= needs the engine (it queues) */
   poll();
 })();

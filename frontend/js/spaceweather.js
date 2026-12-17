@@ -123,8 +123,13 @@
   }
 
   /* ==========================================================================
-     The sheet section
+     The sheet section: folded on a quiet day, open otherwise
      ======================================================================== */
+  function fold(on) {
+    panel.classList.toggle('is-collapsed', on);
+    panel.querySelector('.sheet-sec__toggle').setAttribute('aria-expanded', String(!on));
+  }
+
   function renderPanel() {
     const sum = data && data.summary;
     if (!sum) {
@@ -139,6 +144,7 @@
       }
       return;
     }
+    if (panel.hidden && levelClass(sum) === 'is-quiet') fold(true);
     panel.hidden = false;
     const cls = levelClass(sum);
     els.meta.textContent = sum.g >= 1 ? `G${sum.g}` : sum.level === 'quiet' ? 'Quiet' : 'Active';
