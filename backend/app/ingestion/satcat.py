@@ -38,7 +38,7 @@ LABELS = {
     "D": "decayed", "?": "unknown",
 }
 
-# the owner codes that turn up in alerts; anything else shows its code
+# owner codes of the register in plain names; a new code shows as it is
 OWNERS = {
     "US": "United States", "CIS": "Russia", "PRC": "China", "JPN": "Japan",
     "ESA": "ESA", "ISS": "International Space Station", "UK": "United Kingdom",
@@ -57,7 +57,25 @@ OWNERS = {
     "MALA": "Malaysia", "RWA": "Rwanda", "PAKI": "Pakistan", "MEX": "Mexico",
     "LTU": "Lithuania", "SAFR": "South Africa", "HUN": "Hungary", "BUL": "Bulgaria",
     "CHLE": "Chile", "ALG": "Algeria", "KAZ": "Kazakhstan", "RP": "Philippines",
-    "NATO": "NATO", "SEAL": "Sea Launch",
+    "NATO": "NATO", "SEAL": "Sea Launch", "AC": "AsiaSat", "ABS": "ABS",
+    "NIG": "Nigeria", "VTNM": "Vietnam", "MA": "Morocco", "BELA": "Belarus",
+    "AZER": "Azerbaijan", "ASRA": "Austria", "VENZ": "Venezuela",
+    "SVN": "Slovenia", "SVK": "Slovakia", "STCT": "Singapore and Taiwan",
+    "RASC": "Rascom", "PERU": "Peru", "KWT": "Kuwait",
+    "FGER": "France and Germany", "ECU": "Ecuador", "ANG": "Angola",
+    "USBZ": "United States and Brazil", "URY": "Uruguay",
+    "TMMC": "Turkmenistan and Monaco", "SLB": "Solomon Islands",
+    "ROM": "Romania", "QAT": "Qatar", "NICO": "New ICO", "MNE": "Montenegro",
+    "LAOS": "Laos", "JOR": "Jordan", "IRAQ": "Iraq", "HRV": "Croatia",
+    "GRSA": "Greece and Saudi Arabia", "FRIT": "France and Italy",
+    "ETH": "Ethiopia", "EST": "Estonia", "DJI": "Djibouti", "COL": "Colombia",
+    "BWA": "Botswana", "BOL": "Bolivia", "BHR": "Bahrain", "BGD": "Bangladesh",
+    "ARM": "Armenia", "BERM": "Bermuda", "BHUT": "Bhutan", "CRI": "Costa Rica",
+    "GHA": "Ghana", "GUAT": "Guatemala", "IRL": "Ireland", "KEN": "Kenya",
+    "LKA": "Sri Lanka", "MCO": "Monaco", "MDA": "Moldova", "MMR": "Myanmar",
+    "MNG": "Mongolia", "MUS": "Mauritius", "NPL": "Nepal", "PRY": "Paraguay",
+    "SDN": "Sudan", "SEN": "Senegal", "TUN": "Tunisia", "VAT": "Vatican City",
+    "ZWE": "Zimbabwe",
 }
 
 
