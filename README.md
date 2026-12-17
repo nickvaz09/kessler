@@ -207,7 +207,8 @@ backend/app/ingestion/                          backend/app/models/
 | `POST /ingest/refresh` | Development only: run a refresh |
 
 Interactive docs are at `/docs`. The exact response shapes are in `docs/CONTRACTS.md`,
-and the design notes for the larger features are in `docs/v2/`.
+the design notes for the larger features are in `docs/v2/`, and `docs/WRITEUP.md` tells
+how each part works, what went wrong along the way and how it was tested.
 
 ## Kessler AI and the watch log
 
