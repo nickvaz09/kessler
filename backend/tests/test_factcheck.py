@@ -117,6 +117,7 @@ def test_a_correct_log_passes(conn):
 
 @pytest.mark.parametrize("right, wrong, kind", [
     ("#5417 COSMOS", "#5499 COSMOS", "event"),
+    ("#5417 COSMOS", "#05499 COSMOS", "event"),
     ("CZ-4C R/B: 51 m", "CZ-4C R/B: 15 m", "miss"),
     ("down from 279 m", "down from 297 m", "miss"),
     ("14,210 m/s", "12,410 m/s", "speed"),
@@ -149,6 +150,65 @@ def test_each_kind_of_wrong_statement_is_caught(conn, right, wrong, kind):
     result = factcheck.check(facts(conn), LOG.replace(right, wrong), SPOKEN)
     bad = [c for c in result["claims"] if not c["ok"]]
     assert bad and {c["kind"] for c in bad} == {kind}, bad
+
+
+@pytest.mark.parametrize("right, wrong, kind", [
+    # one right name does not vouch for the one beside it
+    ("COSMOS 970 DEB / CZ-4C R/B: 51", "COSMOS 970 DEB / SL-8 R/B: 51", "name"),
+    ("ORBCOMM FM 3 / FENGYUN 1C DEB: 139", "ORBCOMM FM 3 / COSMOS 2251 DEB: 139", "name"),
+    ("#5417 COSMOS 970 DEB / CZ-4C R/B", "#5417 COSMOS 1066 DEB / CZ-4C R/B", "name"),
+    ("- Since run 618", "- Since run 619", "run"),
+    ("raised 15.2 km", "dropped 15.2 km", "orbit"),
+    ("TCA 10-25 03:03Z", "TCA 10-25 24:75Z", "tca"),
+    ("10-23 19:00Z", "2025-10-23 19:00Z", "approach"),
+])
+def test_mix_ups_are_caught(conn, right, wrong, kind):
+    assert LOG.count(right) == 1
+    result = factcheck.check(facts(conn), LOG.replace(right, wrong), SPOKEN)
+    assert kind in {c["kind"] for c in result["claims"] if not c["ok"]}
+
+
+@pytest.mark.parametrize("right, wrong, kind", [
+    # each is true of some event in the log, but not of this one
+    ("at 412 meters", "at 139 meters", "miss"),
+    ("at 21:00 UTC", "at 11:33 UTC", "tca"),
+    ("Sentinel 6A passes debris", "Orbcomm FM 3 passes debris", "miss"),
+    ("Sentinel 6A passes debris", "Sentinel 6A passes Fengyun debris", "name"),
+])
+def test_a_spoken_sentence_must_fit_one_event(conn, right, wrong, kind):
+    assert factcheck.check(facts(conn), LOG, SPOKEN)["wrong"] == 0
+    assert SPOKEN.count(right) == 1
+    result = factcheck.check(facts(conn), LOG, SPOKEN.replace(right, wrong))
+    assert kind in {c["kind"] for c in result["spoken_claims"] if not c["ok"]}
+
+
+def test_time_and_distance_without_names_must_fit_one_event(conn):
+    good = "Two objects pass 139 meters apart at 11:33 UTC."
+    bad = "Two objects pass 51 meters apart at 11:33 UTC."
+    assert [c.ok for c in factcheck.check_spoken(facts(conn), good, LOG)] == [True, True]
+    wrong = [c for c in factcheck.check_spoken(facts(conn), bad, LOG) if not c.ok]
+    assert [c.text for c in wrong] == ["51 meters"] and "#5418" in wrong[0].fact
+
+
+def test_short_names_and_lists_are_not_called_wrong(conn):
+    for text in ("- #5418 ORBCOMM FM 3 / FY-1C DEB: 139 m",
+                 "- #5418 ORBCOMM FM 3 / FENGYUN debris: 139 m",
+                 "- ORBCOMM FM 3 / FY 1C DEB (#5418): 139 m"):
+        assert [c for c in factcheck.check_summary(facts(conn), text) if not c.ok] == []
+    spoken = "Watch Cosmos 970 and Orbcomm FM 3. Possible maneuvers include Qianfan 205."
+    assert [c for c in factcheck.check_spoken(facts(conn), spoken, LOG) if not c.ok] == []
+
+
+def test_a_maneuver_needs_a_recorded_orbit_change(conn):
+    text = "- Possible maneuvers, not confirmed: QIANFAN-205 and STARLINK-31069."
+    wrong = [c for c in factcheck.check_summary(facts(conn), text) if not c.ok]
+    assert [c.text for c in wrong] == ["STARLINK-31069"]
+
+
+def test_an_open_event_is_not_resolved(conn):
+    wrong = [c for c in factcheck.check_summary(
+        facts(conn), "- Two critical events resolved: #5417 and #5418.") if not c.ok]
+    assert {c.text for c in wrong if c.kind == "event"} == {"#5417", "#5418"}
 
 
 def test_wrong_names_are_caught(conn):
