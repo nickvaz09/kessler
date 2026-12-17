@@ -125,7 +125,7 @@ def object_status(object_type: str | None, ops_status: str | None,
 
 def who_can_act(*objects: dict) -> str:
     """'steer': one of them changes its own orbit, so its operator can move it.
-    'operator': one of them works, but hasn't been seen to steer.
+    'operator': one of them works, but Kessler hasn't seen it steer.
     'nobody': no working satellite on record; the pair can only be watched."""
     if any(o["steers"] for o in objects):
         return "steer"

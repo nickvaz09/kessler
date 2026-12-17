@@ -286,3 +286,16 @@ def test_steering_needs_two_height_changes(conn):
     assert set(anomaly.steering(conn, now=NOW)) == {twice}
     assert anomaly.steering(conn, [once, never], now=NOW) == {}
     assert anomaly.record_maneuvers(conn, now=NOW) == 0     # nothing twice
+    # seen once, it counts for good: a gap in the data isn't a loss of thrusters
+    later = NOW + timedelta(days=90)
+    assert set(anomaly.steering(conn, now=later)) == {twice}
+
+
+def test_two_changes_far_apart_are_not_steering(conn):
+    sid = _seed(conn, 90014, "RARELY MOVES", [
+        make_tle(90014, 97.8, 100.0, 0.0005, 0.0, 10.0, mm, NOW - timedelta(days=d))
+        for d, mm in ((60, 15.0), (59, 15.01), (3, 15.01), (2, 15.0))])
+    anomaly.record_maneuvers(conn, now=NOW)     # the first call reads all history
+    assert conn.execute("SELECT COUNT(*) FROM maneuvers WHERE satellite_id = ?",
+                        (sid,)).fetchone()[0] == 2
+    assert anomaly.steering(conn, now=NOW) == {}

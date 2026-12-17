@@ -444,7 +444,7 @@ def _describe(o: dict) -> str:
     if o["steers"]:
         return "working, changes its own orbit"
     if o["works"]:
-        return "working, not seen to steer"
+        return "working, no orbit changes seen"
     if o["object_type"] in ("DEBRIS", "ROCKET BODY"):
         return o["object_type"].lower()
     return o["status"] or "no status on record"
@@ -879,10 +879,12 @@ def _events_meant(text: str, m, by_line: dict[int, list[dict]]) -> list[dict]:
     """The critical events a remark like "nobody can act" is about: the list right
     below it when it is a heading, else the list right above it."""
     line = text.count("\n", 0, m.start())
+    if line in by_line:                     # "nobody can act on 33; the top one is #12"
+        return [e for e in by_line[line] if e["level"] == "critical"]
     tail = text[m.end():].split("\n")[0]
     step = 1 if re.fullmatch(r"[^.;]{0,30}:?\**\s*", tail) and line + 1 in by_line else -1
-    k, out = line + (step if line not in by_line else 0), []
-    while k in by_line:
+    k, out, rows = line + step, [], text.split("\n")
+    while k in by_line and not any(_SAYS[w].search(rows[k]) for w in ("nobody", "someone")):
         out += by_line[k]
         k += step
     return [e for e in out if e["level"] == "critical"]

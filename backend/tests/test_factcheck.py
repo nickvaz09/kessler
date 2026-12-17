@@ -162,6 +162,8 @@ def test_wrong_names_are_caught(conn):
     "**COSMOS 970 DEB / CZ-4C R/B** (5417): 51 m, 9.8 km/s, TCA 10-25 03:03Z.",
     "#5417 COSMOS 970 DEB and #5418 ORBCOMM FM 3: TCAs 03:03Z and 11:33Z.",
     "#5418 ORBCOMM FM 3: 139.4 m, Pc 4.80e-4, just under the critical average.",
+    "**Someone can act:**\n- #5419 SENTINEL-6A / COSMOS 970 DEB: 412 m\n"
+    "**Nobody can act:** 2 events. Top one is #5417 COSMOS 970 DEB / CZ-4C R/B: 51 m",
     "OBJECT AV (9055) has 3 new elevated events against Starlink.",
     "TISAT 1, OBJECT AD and POLYITAN 1 repeat. STARLINK 31069 moved up to critical.",
     "QIANFAN-201/205/207 raised 15 to 19 km, now at 7,400 km.",

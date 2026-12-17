@@ -154,8 +154,9 @@ def scan_tle_deltas(conn, since_hours: float = 48) -> list[dict]:
 
 
 # --- who steers -----------------------------------------------------------------
-# A satellite "steers" when it changed its own height at least twice in the last
-# 30 days by more than drag explains. Tilt changes don't count (they are the
+# A satellite "steers" when it changed its own height at least twice within
+# 30 days by more than drag explains. Once seen, it counts for good (a gap in
+# the data isn't a loss of thrusters); the catalog says when it stops working. Tilt changes don't count (they are the
 # noisy ones), and neither do orbits where dead objects trip the rule too:
 # below 350 km, where drag takes over, and elongated or high orbits, where the
 # Moon and Sun pull. scripts/validation/steering.py measures the rule on dead
@@ -182,11 +183,11 @@ def steering_applies(line1: str, line2: str) -> bool:
 
 def record_maneuvers(conn, since_hours: float = 72, now: datetime | None = None) -> int:
     """Store the window's maneuver signatures; returns how many were new.
-    The first call on a database with history reaches back STEER_WINDOW_DAYS."""
+    The first call on a database goes through all its history."""
     now = now or datetime.now(timezone.utc)
-    if conn.execute("SELECT 1 FROM maneuvers LIMIT 1").fetchone() is None:
-        since_hours = STEER_WINDOW_DAYS * 24.0
     cutoff = (now - timedelta(hours=float(since_hours))).strftime(ISO_FMT)
+    if conn.execute("SELECT 1 FROM maneuvers LIMIT 1").fetchone() is None:
+        cutoff = ""
     found_at = now.strftime(ISO_FMT)
     new = 0
     for it in find_maneuvers(conn, cutoff):
@@ -201,19 +202,25 @@ def record_maneuvers(conn, since_hours: float = 72, now: datetime | None = None)
 
 
 def steering(conn, satellite_ids=None, now: datetime | None = None) -> dict[int, str]:
-    """satellite_id -> epoch of its latest height change, for satellites that
-    steer (see the rule above)."""
-    now = now or datetime.now(timezone.utc)
-    cutoff = (now - timedelta(days=STEER_WINDOW_DAYS)).strftime(ISO_FMT)
-    rows = conn.execute(
-        "SELECT m.satellite_id, COUNT(DISTINCT m.to_epoch) AS n, MAX(m.to_epoch) AS last"
-        "  FROM maneuvers m"
-        " WHERE m.to_epoch >= ? AND m.kind <> 'inclination'"
-        " GROUP BY m.satellite_id", (cutoff,)).fetchall()
+    """satellite_id -> epoch of its latest height change, for satellites seen to
+    steer (see the rule above) at any time in the stored history up to `now`."""
+    until = (now or datetime.now(timezone.utc)).strftime(ISO_FMT)
     wanted = None if satellite_ids is None else set(satellite_ids)
-    hits = {r["satellite_id"]: r["last"] for r in rows
-            if r["n"] >= STEER_MIN_CHANGES
-            and (wanted is None or r["satellite_id"] in wanted)}
+    window = timedelta(days=STEER_WINDOW_DAYS)
+    hits: dict[int, str] = {}
+    sid, recent = None, []              # this satellite's changes inside the window
+    for r in conn.execute(
+            "SELECT DISTINCT satellite_id, to_epoch FROM maneuvers"
+            " WHERE to_epoch <= ? AND kind <> 'inclination'"
+            " ORDER BY satellite_id, to_epoch", (until,)):
+        if r["satellite_id"] != sid:
+            sid, recent = r["satellite_id"], []
+        if wanted is not None and sid not in wanted:
+            continue
+        at = _parse_iso_utc(r["to_epoch"])
+        recent = [t for t in recent if at - t <= window] + [at]
+        if len(recent) >= STEER_MIN_CHANGES or sid in hits:
+            hits[sid] = r["to_epoch"]
     out = {}
     for sid, last in hits.items():
         tle = conn.execute(
