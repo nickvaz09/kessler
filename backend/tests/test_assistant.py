@@ -190,7 +190,7 @@ def test_end_turn_reply_and_request_shape(seeded_db):
     # frozen cached system prompt
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert "KESSLER AI" in call["system"][0]["text"]
-    assert len(call["tools"]) == 28
+    assert len(call["tools"]) == 29
     # volatile context in the FINAL user message envelope, not the system
     envelope = call["messages"][-1]["content"]
     assert envelope.startswith("<context>")
@@ -895,7 +895,7 @@ def test_stream_request_shape_and_high_effort_default(seeded_db):
     for banned in ("temperature", "top_p", "top_k"):
         assert banned not in call
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert len(call["tools"]) == 28
+    assert len(call["tools"]) == 29
     assert call["messages"][-1]["content"].startswith("<context>")
 
 
@@ -1109,7 +1109,7 @@ def test_v7_tool_schemas_and_prompt_mentions(seeded_db):
     from backend.app.assistant import tools as tools_mod
 
     names = [t["name"] for t in tools_mod.TOOLS]
-    assert len(names) == 28 and len(set(names)) == 28
+    assert len(names) == 29 and len(set(names)) == 29
     assert set(tools_mod._HANDLERS) == set(names)  # every tool executes
 
     [opt] = [t for t in tools_mod.TOOLS if t["name"] == "optimize_maneuver"]
@@ -1277,6 +1277,62 @@ def test_get_anomalies_defaults_clamp_and_true_totals(seeded_db, monkeypatch):
     assert (payload["total"], payload["satellites"], payload["shown"]) == (212, 140, 1)
     assert payload["items"][0]["kind"] == "sma_raise"
     assert "not confirmed maneuvers" in payload["note"]
+
+
+def _tool(name, args=None):
+    from backend.app.assistant import tools as tools_mod
+    conn = db.get_conn()
+    try:
+        text, is_error = tools_mod.ToolRuntime(conn).execute(name, args or {})
+        return json.loads(text), is_error
+    finally:
+        conn.close()
+
+
+def test_list_conjunctions_can_be_cut_to_those_someone_can_act_on(seeded_db):
+    conn = db.get_conn()
+    conn.execute("UPDATE satellites SET object_type = 'DEBRIS', ops_status = NULL")
+    conn.execute("UPDATE satellites SET object_type = 'PAYLOAD', ops_status = '+'"
+                 " WHERE id = (SELECT primary_object_id FROM conjunctions ORDER BY id LIMIT 1)")
+    conn.commit()
+    conn.close()
+    total = _tool("list_conjunctions")[0]["count"]
+    someone, _ = _tool("list_conjunctions", {"who": "someone"})
+    nobody, _ = _tool("list_conjunctions", {"who": "nobody"})
+    assert someone["count"] >= 1 and someone["count"] + nobody["count"] == total
+    assert {i["who"] for i in someone["items"]} <= {"steer", "operator"}
+    assert {i["who"] for i in nobody["items"]} <= {"nobody"}
+    assert _tool("list_conjunctions", {"who": "me"})[1] is True
+
+
+def test_get_object_cuts_a_long_event_list_but_counts_it_all(seeded_db, monkeypatch):
+    from backend.app.assistant import tools as tools_mod
+    full, _ = _tool("get_object", {"norad": 25544})
+    assert full["conjunction_count"] == len(full["conjunctions"]) >= 1
+    monkeypatch.setattr(tools_mod, "_OBJECT_EVENTS_CAP", 0)
+    cut, _ = _tool("get_object", {"norad": 25544})
+    assert cut["conjunction_count"] == full["conjunction_count"]
+    assert cut["conjunctions"] == []
+
+
+def test_get_approaches_lists_alerts_and_rejects_unknown_ones(seeded_db):
+    out, is_error = _tool("get_approaches")
+    assert not is_error
+    assert (out["open"], out["count"], out["items"]) == (0, 0, [])
+    assert out["rule"]["plane_deg"] == config.APPROACH_PLANE_DEG
+    assert set(out["checked_last_7_days"]) == {"orbit_changes", "satellites"}
+    missing, is_error = _tool("get_approaches", {"id": 7})
+    assert is_error and "7" in json.dumps(missing)
+
+
+def test_get_accuracy_reads_the_measured_reports(seeded_db, tmp_path, monkeypatch):
+    out, is_error = _tool("get_accuracy")
+    assert not is_error
+    assert set(out) == {"ai_logs", "approaches", "official_warnings", "steering"}
+    assert all(r["measured_at"] for r in out.values())
+    assert "visits" not in out["approaches"]["station_visits"]
+    monkeypatch.setattr(config, "VALIDATION_DIR", tmp_path / "none")
+    assert _tool("get_accuracy")[1] is True
 
 
 def test_get_changes_reports_true_totals_for_cut_lists(seeded_db, monkeypatch):

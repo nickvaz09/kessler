@@ -552,6 +552,28 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "get_accuracy",
+        "description": (
+            "How accurate Kessler was when it was tested: ai_logs (an audit of "
+            "every statement in the AI watch logs, and how many errors planted "
+            "on purpose the check caught), approaches (the approach rule on all "
+            "stored history, on known space-station arrivals and on real cases), "
+            "official_warnings (how many official U.S. collision warnings "
+            "Kessler's own screening also found, with time and distance errors) "
+            "and steering (dead objects mistaken for ones that can steer). Call "
+            "this when the user asks how accurate, reliable or trustworthy "
+            "Kessler or its AI is. Give the totals with the date measured, and "
+            "the misses along with the hits. VIGIL's own test results are on "
+            "/model.html, not here."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
     # --- UI-ACTION tools -----------------------------------------------------
     {
         "name": "navigate_user",
@@ -559,7 +581,9 @@ TOOLS = [
             "Queue a browser navigation to a RELATIVE Kessler URL: '/' "
             "(dashboard, accepts ?sel=<norad>&risk=<level>&search=<text>; "
             "'/?view=spaceweather' opens its live space-weather view), "
-            "'/object.html?id=<norad>[&conj=<id>]', '/alerts.html', "
+            "'/object.html?id=<norad>[&conj=<id>]', '/watch.html' (the AI "
+            "watch logs with their checks, approach alerts, real cases and "
+            "accuracy results), '/alerts.html', "
             "'/fleet.html' (the user's MY FLEET page), '/model.html' (the "
             "VIGIL model card — training data, metrics, feature "
             "importances), or '/wall.html' (the ops wall). Call "
@@ -1366,6 +1390,16 @@ def _tool_get_approaches(rt, args):
             "closest_km_by_day": [[d, round(km, 1)] for d, km in by_day.items()]}
 
 
+def _tool_get_accuracy(rt, args):
+    from backend.app.api import validation
+    found = validation.reports()
+    if not found:
+        raise ToolError("No accuracy reports on this server")
+    visits = found.get("approaches", {}).get("station_visits", {})
+    visits.pop("visits", None)              # ship by ship: the totals say it
+    return found
+
+
 def _tool_get_anomalies(rt, args):
     hours = _optional_int(args, "hours")
     hours = (ANOMALY_DEFAULT_HOURS if hours is None
@@ -1716,6 +1750,7 @@ _HANDLERS = {
     "get_status": _tool_get_status,
     "get_space_weather": _tool_get_space_weather,
     "get_approaches": _tool_get_approaches,
+    "get_accuracy": _tool_get_accuracy,
     "get_anomalies": _tool_get_anomalies,
     "optimize_maneuver": _tool_optimize_maneuver,
     "plan_avoidance": _tool_plan_avoidance,

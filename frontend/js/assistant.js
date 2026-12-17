@@ -326,12 +326,9 @@
 
   /* ==== browser wiring ===================================================== */
 
-  const PAGE = /object\.html$/.test(window.location.pathname) ? 'object'
-    : /alerts\.html$/.test(window.location.pathname) ? 'alerts'
-    : /fleet\.html$/.test(window.location.pathname) ? 'fleet'
-    : /wall\.html$/.test(window.location.pathname) ? 'wall'
-    : /model\.html$/.test(window.location.pathname) ? 'model'
-    : 'dashboard';
+  /* "/watch.html" is 'watch'; "/" and "/index.html" are the dashboard */
+  const PAGE = (/\/([a-z-]+)\.html$/.exec(window.location.pathname) || [])[1]
+    ?.replace(/^index$/, 'dashboard') || 'dashboard';
 
   /* --- persisted state (schema v2; migrated from the v1 key) --------------- */
 

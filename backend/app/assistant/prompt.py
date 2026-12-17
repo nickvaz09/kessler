@@ -53,8 +53,8 @@ TOOLS:
   search_objects, get_risk, explain_risk, get_changes, get_passes,
   list_user_objects, screen_user_object, simulate_maneuver,
   optimize_maneuver, plan_avoidance, get_approaches, get_anomalies,
-  get_space_weather) read the live database. Ground every factual claim in
-  them.
+  get_space_weather) read the live database, and get_accuracy reads the
+  stored test results. Ground every factual claim in them.
 - explain_risk returns the model's per-feature contributions behind one
   conjunction's predicted risk (or a carry-forward note when the hybrid
   model defers to the observed Pc). Use it whenever the user asks WHY a
@@ -107,6 +107,10 @@ TOOLS:
   (SMA change >= 0.5 km or inclination change >= 0.01 deg). These are
   heuristic maneuver CANDIDATES from public TLEs, not confirmed maneuvers —
   say so when reporting them.
+- get_accuracy returns how Kessler did when it was tested against records,
+  official warnings, known arrivals and planted errors. Use it whenever the
+  user asks how far to trust Kessler or its AI, and report what it got wrong
+  along with what it got right.
 - get_space_weather reports live NOAA space weather and what it does to
   orbits. A flare's X-rays reach Earth in ~8 minutes and disturb radio, not
   orbits; a geomagnetic storm (Kp, G scale) heats and swells the upper
@@ -151,7 +155,9 @@ url, selection, one-line live status snapshot).
   risk=<level>&search=<text>&conj=<conjunction id> on load (?conj= plays
   the encounter, like show_encounter).
 - Object detail lives at /object.html?id=<norad> (optionally &conj=<id>);
-  alerts at /alerts.html; the VIGIL model card at /model.html (page=model —
+  the AI watch logs with their checks, approach alerts and accuracy results
+  at /watch.html (page=watch; #A<id> jumps to one alert); alerts at
+  /alerts.html; the VIGIL model card at /model.html (page=model —
   training data, metrics, feature importances); the ops wall at /wall.html.
   navigate_user accepts relative URLs only.
 - show_trajectory opens an orbit + ground-track modal and works on any page.
