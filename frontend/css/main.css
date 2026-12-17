@@ -304,9 +304,6 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   font-size: 13px;
   font-weight: 500;
 }
-#hdr-status { color: var(--k-text-3); font-size: 12.5px; }
-.wall-link { color: var(--k-text-2); font-size: 13px; font-weight: 500; }
-.wall-link:hover { color: var(--k-text); text-decoration: none; }
 
 /* live status (theme.js fills it from /status): no container - a signal
    dot and one quiet line, in the same voice as the header status beside it.
@@ -413,9 +410,6 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cta:hover { text-decoration: none; filter: brightness(1.08); }
 .cta:active { transform: scale(0.97); }
 
-@media (max-width: 1180px) {
-  #hdr-status, .wall-link { display: none; }
-}
 @media (max-width: 900px) {
   .topbar { gap: 12px; padding: 0 12px; }
   .live-pill__text, #utc-clock { display: none; }
@@ -856,6 +850,7 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; resize: ve
   color: var(--k-text-3);
 }
 .statusline .spacer { margin-left: auto; }
+.statusline a { color: var(--k-text-2); }
 #demo-flag, #sl-demo {
   color: var(--k-elevated);
   font-weight: 500;
@@ -977,7 +972,6 @@ select.kdd-native {
 @media (max-width: 760px) {
   .topnav { display: none; }
   .nav-toggle { display: inline-grid; }
-  .wall-link { display: none; }
   /* room for the floating Ask Kessler button */
   main.wrap, .wrap { padding-bottom: 96px; }
 }

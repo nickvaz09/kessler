@@ -17,7 +17,6 @@
   const els = {
     error: $('error-banner'),
     banner: $('heuristic-banner'),
-    hdrStatus: $('hdr-status'),
     heroVersion: $('hero-version'),
     heroTrained: $('hero-trained'),
     heroHigh: $('hero-high'),

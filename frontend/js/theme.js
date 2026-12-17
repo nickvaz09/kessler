@@ -72,38 +72,17 @@
     return `${Math.round(h / 24)} days ago`;
   }
 
-  /* One header status line on every page: "9,747 objects · vigil-0.4".
-     theme.js owns #hdr-status (pages no longer write their own variants);
-     the observer re-asserts the canonical line if a page script still does. */
-  let statusLine = '';
-  let statusObs = null;
-  function syncHdrStatus(st) {
-    const el = document.getElementById('hdr-status');
-    if (!el) return;
-    const parts = [];
-    const n = Number(st.catalog_size);
-    if (Number.isFinite(n) && n > 0) parts.push(`${n.toLocaleString('en-US')} objects`);
-    if (st.model_version) parts.push(String(st.model_version));
-    statusLine = parts.join(' · ');
-    if (el.textContent !== statusLine) el.textContent = statusLine;
-    if (!statusObs && window.MutationObserver) {
-      statusObs = new MutationObserver(() => {
-        if (statusLine && el.textContent !== statusLine) el.textContent = statusLine;
-      });
-      statusObs.observe(el, { childList: true, characterData: true, subtree: true });
-    }
-  }
-
-  /* Space weather in the header of every page: the live storm level from
-     /status (app.spaceweather.summary), linking to the Overview's
-     space-weather view. Absent data removes the pill - never a stale guess. */
+  /* Space weather in the header of every page, only while there is some: the
+     live storm level from /status (app.spaceweather.summary), linking to the
+     Overview's space-weather view. */
   const SW_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.9" fill="currentColor"/>' +
     '<path d="M8 1.2v1.9M8 12.9v1.9M1.2 8h1.9M12.9 8h1.9M3.2 3.2l1.35 1.35M11.45 11.45l1.35 1.35M3.2 12.8l1.35-1.35M11.45 4.55l1.35-1.35" ' +
     'stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>';
   function syncSwPill(sw) {
     const right = document.querySelector('.topbar .topbar__right');
     let pill = document.getElementById('sw-pill');
-    if (!sw || !right) { if (pill) pill.remove(); return; }
+    const quiet = !sw || !(sw.g >= 1 || sw.r >= 1 || sw.level === 'active');
+    if (quiet || !right) { if (pill) pill.remove(); return; }
     if (!pill) {
       pill = document.createElement('a');
       pill.id = 'sw-pill';
@@ -113,8 +92,8 @@
       right.insertBefore(pill, live || right.firstChild);
     }
     const g = Number(sw.g) || 0;
-    const level = g >= 3 ? 'is-severe' : g >= 1 ? 'is-storm' : (sw.level === 'active' || sw.r >= 1) ? 'is-active' : 'is-quiet';
-    const text = g >= 1 ? `G${g} storm` : sw.r >= 1 ? `R${sw.r} blackout` : sw.level === 'active' ? 'Sun active' : 'Sun quiet';
+    const level = g >= 3 ? 'is-severe' : g >= 1 ? 'is-storm' : 'is-active';
+    const text = g >= 1 ? `G${g} storm` : sw.r >= 1 ? `R${sw.r} blackout` : 'Sun active';
     pill.className = `sw-pill ${level}${sw.stale ? ' is-stale' : ''}`;
     pill.innerHTML = `${SW_ICON}<span>${text}</span>`;
     const bits = [sw.label];
@@ -135,7 +114,6 @@
       const res = await fetch('/status', { headers: { Accept: 'application/json' } });
       if (!res.ok) throw new Error(String(res.status));
       const st = await res.json();
-      syncHdrStatus(st);
       syncSwPill(st.space_weather);
       if (!pill) return;
       const text = pill.querySelector('.live-pill__text');
