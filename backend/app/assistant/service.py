@@ -60,6 +60,18 @@ def _default_client():
         raise HTTPException(status_code=503, detail=AUTH_DETAIL)
 
 
+def has_key() -> bool:
+    """Whether this server can reach the model at all. Sends nothing."""
+    import anthropic
+
+    try:
+        client = anthropic.Anthropic()
+    except TypeError:
+        return False
+    return bool(client.api_key or client.auth_token
+                or getattr(client, "credentials", None))
+
+
 def _status_snapshot(conn) -> str:
     """One-line live status for the user-message envelope; never fatal."""
     try:

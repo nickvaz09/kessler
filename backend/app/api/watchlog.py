@@ -1,6 +1,7 @@
 """Watch Mode endpoints.
 
-GET  /watchlog      - newest-first AI change-of-watch entries.
+GET  /watchlog      - newest-first AI change-of-watch entries, plus `can_write`
+                      (false when the server has no key to write a new one).
 POST /watchlog/run  - run one watch pass NOW (the START SHIFT demo path).
                       COSTS REAL API TOKENS; 503 with detail when no key.
 """
@@ -49,7 +50,8 @@ def get_watchlog(limit: int = Query(10), conn=Depends(db.get_db)):
         " ORDER BY created_at DESC, id DESC LIMIT ?",
         (limit,),
     ).fetchall()
-    return {"entries": [_entry_out(row) for row in rows]}
+    return {"entries": [_entry_out(row) for row in rows],
+            "can_write": service.has_key()}
 
 
 @router.post("/watchlog/run")

@@ -447,7 +447,14 @@ def _insert_entry(conn, created_at, summary="- all quiet",
 def test_get_watchlog_empty_is_200(http_client):
     response = http_client.get("/watchlog")
     assert response.status_code == 200
-    assert response.json() == {"entries": []}
+    assert response.json()["entries"] == []
+
+
+def test_watchlog_says_whether_a_new_log_can_be_written(http_client, monkeypatch):
+    monkeypatch.setattr(service, "has_key", lambda: True)
+    assert http_client.get("/watchlog").json()["can_write"] is True
+    monkeypatch.setattr(service, "has_key", lambda: False)
+    assert http_client.get("/watchlog").json()["can_write"] is False
 
 
 def test_get_watchlog_newest_first_shape_and_limits(http_client):
@@ -524,7 +531,7 @@ def test_run_watchlog_keyless_is_503_with_detail(http_client, monkeypatch):
     assert response.status_code == 503
     assert response.json()["detail"] == watchlog_api.RUN_FAIL_DETAIL
     assert "ANTHROPIC_API_KEY" in response.json()["detail"]
-    assert http_client.get("/watchlog").json() == {"entries": []}
+    assert http_client.get("/watchlog").json()["entries"] == []
 
 
 def test_run_watchlog_claude_failure_is_503_not_500(http_client, monkeypatch):
