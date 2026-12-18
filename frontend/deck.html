@@ -215,6 +215,11 @@ canvas#space { position: fixed; inset: 0; width: 100%; height: 100%; }
 .legend .k-sat { background: #96c4ff; }
 .legend .k-deb { background: #d6dee8; }
 .shade { text-shadow: 0 0 calc(24 * var(--u)) rgba(0, 0, 0, 0.95), 0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.8); }
+/* a soft pool of dark under the words that sit on a picture, so city lights and orbit
+   lines never run through a sentence; the picture stays bright at the edges */
+.scrim-b { position: absolute; left: 0; right: 0; bottom: 0; height: 46%; pointer-events: none;
+           background: radial-gradient(ellipse 58% 100% at 50% 100%,
+             rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.82) 38%, rgba(0, 0, 0, 0.5) 66%, rgba(0, 0, 0, 0) 100%); }
 
 /* --- 2021 and 2009: the scene fills the window, the type sits above and below --- */
 .over-top { position: absolute; left: 0; right: 0; top: calc(76 * var(--u));
@@ -831,6 +836,7 @@ body.moved .hint { opacity: 0; }
 <section class="slide" data-extended id="s-2009" aria-label="Iridium 33 and Cosmos 2251, 10 February 2009">
   <canvas class="scene" id="xing-cv" role="img"
           aria-label="Iridium 33 and Cosmos 2251 on their real orbits over the night side of Earth, meeting 789 kilometers above Siberia on 10 February 2009."></canvas>
+  <div class="scrim-b" aria-hidden="true"></div>
   <div class="stage">
     <div class="over-top shade">
       <h2 class="h-display anim" style="--d:0.1s; white-space:nowrap">Iridium 33<span class="pair-x">×</span>Cosmos 2251</h2>
@@ -905,7 +911,7 @@ body.moved .hint { opacity: 0; }
         <div class="shot-missing" id="shot-missing" hidden>Save a screenshot of the Overview page as<br><b>frontend/deck-shot.jpg</b></div>
       </div>
     </div>
-    <p class="frame-cap anim" style="--d:0.4s"><b>Kessler, running right now.</b> Every number on it comes from public data.</p>
+    <p class="frame-cap anim" style="--d:0.4s"><b id="shot-cap">Kessler’s Overview page.</b> Every number on it comes from public data.</p>
   </div></div>
 </section>
 
@@ -1721,6 +1727,8 @@ body.moved .hint { opacity: 0; }
     const body = $('shot-body');
     const btn = $('shot-interact');
     const label = $('shot-label');
+    const cap = $('shot-cap');
+    const CAP_STILL = cap ? cap.textContent : '';
     if (!frame) {                     /* the slide is not in this cut */
       return { enter() {}, leave() {}, interacting: () => false, stop() {}, isLive: () => false };
     }
@@ -1736,6 +1744,7 @@ body.moved .hint { opacity: 0; }
       ifr = null;
       body.classList.remove('is-live', 'interactive');
       frame.classList.remove('is-live');
+      if (cap) cap.textContent = CAP_STILL;   /* a picture again, so say so */
     }
     async function load() {
       if (!served || state !== 'idle') return;
@@ -1765,6 +1774,7 @@ body.moved .hint { opacity: 0; }
         body.classList.add('is-live');
         frame.classList.add('is-live');
         label.textContent = location.host;  /* the real address, like a browser bar */
+        if (cap) cap.textContent = 'Kessler, running right now.';
         shotMissing.hidden = true;
       });
       ifr.src = '/';
