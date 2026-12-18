@@ -65,6 +65,7 @@ def get_risk(
     conjunction_id: int = Path(ge=0, le=conjunctions_api.INT64_MAX),
     conn=Depends(db.get_db),
 ):
+    conjunctions_api.require_shown(conn, conjunction_id)
     conj = conn.execute(
         "SELECT time_of_closest_approach FROM conjunctions WHERE id = ?",
         (conjunction_id,),
@@ -121,6 +122,7 @@ def explain_escalation(
     Computed live from the loaded artifact (the stored per-refresh value is
     on /risk/{id}); never a 500 on artifact trouble.
     """
+    conjunctions_api.require_shown(conn, conjunction_id)
     conj = conn.execute(
         "SELECT time_of_closest_approach FROM conjunctions WHERE id = ?",
         (conjunction_id,),
@@ -181,6 +183,7 @@ def explain_risk(
     - unavailable: heuristic/missing artifact, or attribution failed.
     Artifact absence must degrade to 'unavailable', never a 500.
     """
+    conjunctions_api.require_shown(conn, conjunction_id)
     conj = conn.execute(
         "SELECT time_of_closest_approach FROM conjunctions WHERE id = ?",
         (conjunction_id,),

@@ -55,6 +55,9 @@
   let visibleRows = PAGE;
   let filter = 'all';       /* 'all' | 'critical' | 'elevated' */
   let who = 'someone';      /* 'someone' | 'nobody' | '' (both) */
+  /* the public view: official warnings that match the filters, counted by the
+     server and left out of its lists ({critical, elevated}) */
+  let held = { critical: 0, elevated: 0 };
   let approaches = [];      /* open approach alerts */
   let lastStatus = null;
   let lastOkAt = null;
@@ -177,6 +180,15 @@
     return filter === 'all' ? alertItems : alertItems.filter((c) => c.risk_level === filter);
   }
 
+  function heldCount() {
+    return filter === 'all' ? held.critical + held.elevated : (held[filter] || 0);
+  }
+
+  function heldText(n, more) {
+    return `${FMT.num(n)} ${more ? 'more ' : ''}${n === 1 ? 'alert comes' : 'alerts come'} from official warnings. ` +
+      'Those may not be passed on, so the public view counts them and shows none.';
+  }
+
   function render() {
     const st = lastStatus || {};
     const near = who !== 'nobody' && filter === 'all' ? approaches : [];
@@ -202,9 +214,12 @@
       return;
     }
     const items = filtered();
+    const kept = heldCount();
     if (!items.length && !near.length) {
       els.queueMeta.textContent = '';
-      els.list.innerHTML = emptyHtml('Nothing here right now', 'Other filters above have alerts.');
+      els.list.innerHTML = kept
+        ? emptyHtml('Counted, not shown', heldText(kept, false))
+        : emptyHtml('Nothing here right now', 'Other filters above have alerts.');
       return;
     }
     const shown = items.slice(0, visibleRows);
@@ -214,6 +229,7 @@
     } else if (filter === 'all' && alertTotal > alertItems.length) {
       html += `<div class="alerts-end">Showing the ${FMT.num(alertItems.length)} highest-risk of ${FMT.num(alertTotal)} alerts.</div>`;
     }
+    if (kept && items.length <= shown.length) html += `<div class="alerts-end">${heldText(kept, true)}</div>`;
     els.list.innerHTML = html;
     const n = near.length + (filter === 'all' ? alertTotal : items.length);
     els.queueMeta.textContent = `${FMT.num(n)} ${n === 1 ? 'alert' : 'alerts'}`;
@@ -425,6 +441,7 @@
       /* critical first, each bucket in API order (effective risk desc, TCA asc) */
       alertItems = [...(crit.items || []), ...(elev.items || [])];
       alertTotal = (Number(crit.count) || 0) + (Number(elev.count) || 0);
+      held = { critical: Number(crit.withheld) || 0, elevated: Number(elev.withheld) || 0 };
       renderStatus(st);
       render();
       renderSummary(st);

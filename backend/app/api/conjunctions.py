@@ -60,6 +60,7 @@ SELECT
     lc.miss_distance_m           AS miss_distance_m,
     lc.relative_velocity_ms      AS relative_velocity_ms,
     lc.probability_of_collision  AS pc_latest,
+    lc.source                    AS source,
     (lc.covariance_json IS NOT NULL) AS has_covariance,
     (SELECT COUNT(*) FROM cdm_messages m
       WHERE m.conjunction_id = c.id)  AS cdm_count,
@@ -147,8 +148,52 @@ def who_can_act(*objects: dict) -> str:
     return "operator" if any(o["works"] for o in objects) else "nobody"
 
 
-def query_summaries(conn, where: str = "", params=()) -> list[dict]:
-    """Conjunction summary items (without pc_trend) matching `where`."""
+# --- the public view --------------------------------------------------------------
+# Space-Track's conjunction messages may not be passed on. With
+# KESSLER_PUBLIC_VIEW on (config.public_view) the events that come from them
+# still count in every total, but no list, page, tool or log shows them. The
+# readers below leave them out unless the caller asks for `everything`, and
+# only code that counts may ask.
+
+def shown(items: list[dict]) -> list[dict]:
+    """The events this view may show: all of them, or in the public view only
+    the ones Kessler found itself."""
+    if not config.public_view():
+        return items
+    return [i for i in items if not i["official"]]
+
+
+def official_ids(conn) -> set[int]:
+    """Ids of the events that came from an official warning (a small set, read
+    from its own index)."""
+    return {row[0] for row in conn.execute(
+        "SELECT DISTINCT conjunction_id FROM cdm_messages"
+        " WHERE source = 'spacetrack'")}
+
+
+def is_withheld(conn, conjunction_id: int) -> bool:
+    """True when this view must not show the event."""
+    return config.public_view() and conn.execute(
+        "SELECT 1 FROM cdm_messages WHERE conjunction_id = ?"
+        " AND source = 'spacetrack' LIMIT 1", (conjunction_id,)).fetchone() is not None
+
+
+WITHHELD_DETAIL = ("Conjunction {id} comes from an official warning, which "
+                   "the public view counts but does not show")
+
+
+def require_shown(conn, conjunction_id: int) -> None:
+    """404 for an event the public view leaves out. Every route and tool that
+    takes an event id calls this first."""
+    if is_withheld(conn, conjunction_id):
+        raise HTTPException(status_code=404,
+                            detail=WITHHELD_DETAIL.format(id=conjunction_id))
+
+
+def query_summaries(conn, where: str = "", params=(),
+                    everything: bool = False) -> list[dict]:
+    """Conjunction summary items (without pc_trend) matching `where`. In the
+    public view the official ones are left out unless `everything` is set."""
     sql = _SUMMARY_SQL + (f" WHERE {where}" if where else "")
     items = []
     for row in conn.execute(sql, params):
@@ -188,11 +233,13 @@ def query_summaries(conn, where: str = "", params=()) -> list[dict]:
             "cdm_count": row["cdm_count"],
             "first_seen_at": row["first_seen_at"],
             "status": row["status"],
+            # from an official warning (Space-Track), not Kessler's own screening
+            "official": row["source"] == "spacetrack",
         }
         item["risk_level"] = risk_level_for(effective_pc(item))
         item["who"] = who_can_act(item["primary"], item["secondary"])
         items.append(item)
-    return items
+    return items if everything else shown(items)
 
 
 # --- the active events ------------------------------------------------------------
@@ -214,19 +261,22 @@ def _data_state(conn) -> tuple:
             run and run["id"], run and run["finished_at"], *newest)
 
 
-def active_summaries(conn, now: str | None = None) -> list[dict]:
+def active_summaries(conn, now: str | None = None,
+                     everything: bool = False) -> list[dict]:
     """query_summaries for the events still ahead, from the shared copy. The
-    dicts are the caller's own to add keys to."""
+    dicts are the caller's own to add keys to. The copy holds every event; the
+    public view's cut is made on the way out."""
     now = now or now_iso()
     if not config.ACTIVE_CACHE_S:
-        return query_summaries(conn, ACTIVE_WHERE, (now,))
+        return query_summaries(conn, ACTIVE_WHERE, (now,), everything=everything)
     with _active_lock:                  # one reader rebuilds, the others wait for it
         key = _data_state(conn)
         if _active["key"] != key or time.monotonic() - _active["at"] > config.ACTIVE_CACHE_S:
-            _active.update(items=query_summaries(conn, ACTIVE_WHERE, (now,)),
+            _active.update(items=query_summaries(conn, ACTIVE_WHERE, (now,), everything=True),
                            key=key, at=time.monotonic())
         items = _active["items"]
-    return [dict(i) for i in items if i["tca"] >= now]
+    items = [dict(i) for i in items if i["tca"] >= now]
+    return items if everything else shown(items)
 
 
 def attach_pc_trends(conn, items: list[dict]) -> None:
@@ -402,18 +452,22 @@ def list_conjunctions(
     conn=Depends(db.get_db),
 ):
     if status == "active":
-        items = active_summaries(conn)
+        items = active_summaries(conn, everything=True)
     elif status == "past":
-        items = query_summaries(conn, PAST_WHERE, (now_iso(),))
+        items = query_summaries(conn, PAST_WHERE, (now_iso(),), everything=True)
     elif status == "all":
-        items = query_summaries(conn)
+        items = query_summaries(conn, everything=True)
     else:
-        items = query_summaries(conn, "c.status = ?", (status,))
+        items = query_summaries(conn, "c.status = ?", (status,), everything=True)
     if risk:
         items = [item for item in items if item["risk_level"] == risk]
     if who:
         items = [item for item in items if item["who"] == who
                  or (who == "someone" and item["who"] != "nobody")]
+    # the public view: official warnings that match are counted, not listed
+    matched = len(items)
+    items = shown(items)
+    withheld = {"withheld": matched - len(items)} if config.public_view() else {}
     if early_warning:
         # VIGIL-E early warnings: events still below the high-risk threshold
         # whose escalation probability meets the model's own alert threshold
@@ -433,7 +487,7 @@ def list_conjunctions(
     page = items[offset:offset + limit]
     attach_pc_trends(conn, page)
     attach_space_weather(conn, page)
-    return {"count": count, "items": page}
+    return {"count": count, "items": page, **withheld}
 
 
 @router.get("/conjunctions/{conjunction_id}")
@@ -441,6 +495,7 @@ def get_conjunction(
     conjunction_id: int = Path(ge=0, le=INT64_MAX),
     conn=Depends(db.get_db),
 ):
+    require_shown(conn, conjunction_id)
     items = query_summaries(conn, "c.id = ?", (conjunction_id,))
     if not items:
         raise HTTPException(
@@ -686,6 +741,7 @@ def get_ephemeris(
     yields r:[] for that object and, when the pair cannot be propagated
     together, the stored TCA with an all-null tca_state.
     """
+    require_shown(conn, conjunction_id)
     row = conn.execute(_EPHEMERIS_PAIR_SQL, (conjunction_id,)).fetchone()
     if row is None:
         raise HTTPException(
@@ -996,6 +1052,7 @@ def post_maneuver(
     rest of the API (never the covariance path - a burn invalidates any
     delivered covariance).
     """
+    require_shown(conn, conjunction_id)
     try:
         burn = _parse_iso_utc(body.burn_iso)
     except ValueError:
@@ -1055,6 +1112,7 @@ def post_avoidance_plan(
     """
     from backend.app.models import maneuver as maneuver_mod
 
+    require_shown(conn, conjunction_id)
     body = body or AvoidancePlanIn()
     try:
         return maneuver_mod.plan_avoidance(

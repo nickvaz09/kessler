@@ -48,7 +48,7 @@ CelesTrak · Space-Track (orbits, register, messages)   ESA Kelvins data (traini
 ```
 
 About 17,700 lines of application code, 5,000 lines of research code, 35 JavaScript
-modules, and 779 tests that run offline on temporary databases. `docs/CONTRACTS.md`
+modules, and 825 tests that run offline on temporary databases. `docs/CONTRACTS.md`
 holds the exact shape of every interface, written before the code that implements it.
 
 ## Real data and example data
@@ -73,8 +73,9 @@ Example data, always labeled:
 - **Error bars.** Public orbit data has none, so Kessler assumes them (300 m, growing
   400 m a day) and says "assumed" wherever the resulting chance is shown.
 
-Space-Track's conjunction messages may not be passed on. A public server turns them
-off with one setting, and the accuracy reports in this repository hold totals only.
+Space-Track's conjunction messages may not be passed on. With `KESSLER_PUBLIC_VIEW=1`
+the events that come from them are counted and never shown, a second setting stops
+downloading them, and the accuracy reports in this repository hold totals only.
 
 ## Finding close approaches
 
@@ -265,7 +266,7 @@ as good news.
 
 ## Engineering practice
 
-- **Tests.** 779, all offline: stored orbit files, temporary databases, no network.
+- **Tests.** 825, all offline: stored orbit files, temporary databases, no network.
   The SI is tested with a scripted stand-in. CI also runs the SQL against a real
   Postgres server and syntax-checks every JavaScript file.
 - **Being a good guest.** Space-Track allows one full download an hour. The time of
@@ -308,6 +309,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Settings: `SPACETRACK_IDENTITY` and `SPACETRACK_PASSWORD` (the full catalog and the
 official messages, with `KESSLER_FULL_CATALOG=1`), `ANTHROPIC_API_KEY` (Kessler SI and
 the watch log), `ELEVENLABS_API_KEY` (voice), `KESSLER_REFRESH_INTERVAL_H` (refresh on
-a schedule), `KESSLER_WATCH_MODE=1` (a checked log after each refresh). To train the
+a schedule), `KESSLER_WATCH_MODE=1` (a checked log after each refresh),
+`KESSLER_PUBLIC_VIEW=1` (count official warnings, show none). To train the
 model, put ESA's data (Zenodo 4463683) in `data/kelvins/` and run
 `.venv/bin/python -m backend.app.models.train`.

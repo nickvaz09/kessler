@@ -7,12 +7,14 @@ POST /watchlog/run  - run one watch pass NOW (the START SHIFT demo path).
                       COSTS REAL API TOKENS; 503 with detail when no key.
 """
 import json
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.app import db
+from backend.app import config, db
 from backend.app.api import assistant as assistant_api
+from backend.app.api import conjunctions as conjunctions_api
 from backend.app.assistant import service
 
 router = APIRouter()
@@ -28,19 +30,57 @@ RUN_FAIL_DETAIL = (
 WATCH_RUN_MIN_AGE_S = 1800
 
 
-def _entry_out(row_or_entry) -> dict:
+_EVENT_REF = re.compile(r"#(\d+)")
+_CHECK_TOTALS = ("checked", "ok", "wrong", "unchecked", "rounds", "data_until",
+                 "audited")
+
+
+def _quotes_official(entry: dict, official: set[int]) -> bool:
+    """Does this log name an event that came from an official warning? The
+    checker's record says which events a log names. A log without that record
+    can't be cleared, so it counts as one that does."""
+    check = entry.get("check")
+    if not isinstance(check, dict):
+        return True
+    ids = set()
+    for claim in (check.get("claims") or []) + (check.get("spoken_claims") or []):
+        text, fact = str(claim.get("text") or ""), str(claim.get("fact") or "")
+        if claim.get("kind") == "event":
+            ids.update(int(d) for d in re.findall(r"\d+", text.replace(",", "")))
+        ids.update(int(d) for d in _EVENT_REF.findall(text + " " + fact))
+    for text in (entry.get("summary_md"), entry.get("spoken")):
+        ids.update(int(d) for d in _EVENT_REF.findall(str(text or "")))
+    return bool(ids & official)
+
+
+def _entry_out(row_or_entry, official: set[int] | None = None) -> dict:
     """Entry shape + `check` (assistant/factcheck.py: which statements were
     verified against the database; null on entries from before the checker)
     + spoken_sig so the drawer can play it via /assistant/tts (synthesis is
-    restricted to server-signed text)."""
+    restricted to server-signed text).
+
+    In the public view (`official` is the set of events to keep out of sight)
+    a log that names one of them keeps its date and the totals of its check,
+    and loses its words: `withheld` is true and both texts are empty."""
     e = dict(row_or_entry)
     meta = e.pop("meta_json", None)
     try:
         e["check"] = (json.loads(meta) if meta else {}).get("check")
     except (TypeError, ValueError):
         e["check"] = None
+    if official is not None and _quotes_official(e, official):
+        e["withheld"] = True
+        e["summary_md"] = e["spoken"] = ""
+        if isinstance(e["check"], dict):
+            e["check"] = {**{k: e["check"][k] for k in _CHECK_TOTALS if k in e["check"]},
+                          "claims": [], "spoken_claims": [], "corrected": []}
     e["spoken_sig"] = assistant_api.tts_sign(e.get("spoken") or "")
     return e
+
+
+def _official(conn) -> set[int] | None:
+    """The events the public view keeps out of the logs; None when it is off."""
+    return conjunctions_api.official_ids(conn) if config.public_view() else None
 
 
 @router.get("/watchlog")
@@ -53,7 +93,8 @@ def get_watchlog(limit: int = Query(10), before: int | None = Query(None),
         + " ORDER BY created_at DESC, id DESC LIMIT ?",
         (limit,) if before is None else (before, limit),
     ).fetchall()
-    return {"entries": [_entry_out(row) for row in rows],
+    official = _official(conn)
+    return {"entries": [_entry_out(row, official) for row in rows],
             "total": conn.execute("SELECT COUNT(*) FROM watchlog").fetchone()[0],
             "can_write": service.has_key()}
 
@@ -88,4 +129,4 @@ def run_watchlog(conn=Depends(db.get_db)):
         # watch_pass never raises - no key and API failures both surface
         # here as the keyless 503 degrade (detail rendered by the drawer).
         raise HTTPException(status_code=503, detail=RUN_FAIL_DETAIL)
-    return _entry_out(entry)
+    return _entry_out(entry, _official(conn))

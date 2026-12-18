@@ -185,6 +185,35 @@ on events that have passed since.
 
 The server warms `/status` and `/model/card` in a background thread at start.
 
+### The public view
+
+Space-Track's conjunction messages may not be passed on. `config.public_view()`
+(`KESSLER_PUBLIC_VIEW=1`, read on every call) is the view for a screen other people
+can see. An event is `official` when it has a message from Space-Track
+(`source='spacetrack'`).
+Official events count in every total and are shown nowhere:
+
+- `query_summaries` and `active_summaries` leave them out unless the caller passes
+  `everything=True`. Only code that counts may ask for everything (`/status`, the
+  totals of `/changes`, the count behind `withheld`).
+- `GET /conjunctions` adds `withheld`: how many events matched the filters and were
+  left out. `count` and `items` describe what is shown.
+- Every route and tool that takes an event id asks `require_shown(conn, id)` first:
+  404 with "comes from an official warning". That covers the event, its ephemeris,
+  maneuver, avoidance plan, risk, explanation, narration and report.
+- `/status` always has `official_events` (active ones) and `public_view`.
+  Every summary item has `official`.
+- `GET /watchlog`: a stored log that names an official event (in its text, its
+  spoken version or a checked statement), or that has no check to prove it names
+  none, comes with `withheld: true`, empty texts and a check cut down to its totals.
+  A log written while the view is on is written from tools that leave official events
+  out, so it can be shown.
+- The SI's list tool returns `withheld` and a `note` when it leaves events out, and
+  its instructions tell it to give totals from `get_status` and nothing else.
+
+The fact-check counts with its own SQL, so "36 critical events nobody can act on" is
+still verified in the public view.
+
 ## 7. The benchmark card
 
 `GET /model/card` `benchmark` (built by `models/lab/benchmark_card.py` from the

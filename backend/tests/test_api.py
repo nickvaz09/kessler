@@ -42,6 +42,7 @@ SUMMARY_KEYS = {
     "pc_trend",
     "escalation_prob", "escalation_model_version",  # VIGIL-E (null w/o artifact)
     "who",  # can anyone act on it: steer / operator / nobody
+    "official",  # from an official warning, not Kessler's own screening
 }
 OBJECT_STATUS_KEYS = {"works", "status", "owner", "owner_name", "steers", "steered_at"}
 SIDE_KEYS = {"id", "norad_id", "name", "object_type"} | OBJECT_STATUS_KEYS
@@ -57,6 +58,7 @@ STATUS_KEYS = {
     "data_age_h", "stale",  # old orbit data must not read as all-clear
     "critical_actionable", "critical_steerable", "critical_nobody",
     "approaches_open", "satellites_screened",
+    "official_events", "public_view",  # official warnings: counted, and listed or not
     "snapshot",  # offline snapshot provenance (null unless loaded from one)
     "space_weather",  # live storm summary (null without NOAA data)
 }

@@ -16,7 +16,7 @@ the ingest sweep, so it cannot answer historical questions.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.app import db
+from backend.app import config, db
 from backend.app.api import conjunctions as conjunctions_api
 
 router = APIRouter()
@@ -131,7 +131,8 @@ def get_changes(since_run: str | None = Query(None), conn=Depends(db.get_db)):
 
     # New: first seen inside (since, now]. Full summary items, risk order.
     new_items = conjunctions_api.query_summaries(
-        conn, "c.first_seen_at > ? AND c.first_seen_at <= ?", (t_since, t_now))
+        conn, "c.first_seen_at > ? AND c.first_seen_at <= ?", (t_since, t_now),
+        everything=True)
     new_items.sort(key=conjunctions_api.sort_key)
     conjunctions_api.attach_pc_trends(conn, new_items)
 
@@ -171,6 +172,17 @@ def get_changes(since_run: str | None = Query(None), conn=Depends(db.get_db)):
         })
     resolved.sort(key=lambda r: -_LEVEL_RANK[r["last_level"]])
 
+    counts = {"new": len(new_items), "level_changes": len(level_changes),
+              "resolved": len(resolved)}
+    detail = _detail(new_items, level_changes, resolved)
+    if config.public_view():
+        # official warnings stay in the counts above and out of the lists below
+        official = conjunctions_api.official_ids(conn)
+        new_items = [i for i in new_items if not i["official"]]
+        level_changes = [ch for ch in level_changes
+                         if ch["conjunction_id"] not in official]
+        resolved = [r for r in resolved if r["conjunction_id"] not in official]
+
     return {
         "since": _run_info(since_row),
         "now": _run_info(now_row),
@@ -180,10 +192,6 @@ def get_changes(since_run: str | None = Query(None), conn=Depends(db.get_db)):
         "new_conjunctions": new_items[:_LIST_CAP],
         "level_changes": level_changes[:_LIST_CAP],
         "resolved": resolved[:_LIST_CAP],
-        "counts": {
-            "new": len(new_items),
-            "level_changes": len(level_changes),
-            "resolved": len(resolved),
-        },
-        "detail": _detail(new_items, level_changes, resolved),
+        "counts": counts,
+        "detail": detail,
     }

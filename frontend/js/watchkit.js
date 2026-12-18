@@ -119,6 +119,14 @@ const KWatch = (() => {
     return `<span class="ck-badge ck-badge--ok">${TICK}${FMT.num(check.ok)} of ${FMT.num(check.checked)} match</span>`;
   }
 
+  /* The public view (/status public_view) counts official warnings and shows
+     none of them. A log that quotes one comes without its words (`withheld`). */
+  function withheld(latest) {
+    return '<div class="log-held"><strong>Not shown in the public view</strong>' +
+      'This log quotes an official warning, and those may not be passed on. Its check still counts.' +
+      (latest ? ' A log written in the public view quotes none, so a new one can be shown.' : '') + '</div>';
+  }
+
   /* One floating card for every marked statement inside `root`.
      checkOf(span) returns the check the span belongs to. */
   function wireChecks(root, checkOf) {
@@ -403,7 +411,7 @@ const KWatch = (() => {
   }
 
   return {
-    KIND, TICK, CROSS, renderLog, badge, wireChecks, whoChip, statusLine,
+    KIND, TICK, CROSS, renderLog, withheld, badge, wireChecks, whoChip, statusLine,
     apart, approachTitle, approachStory, kmText, dayOf, distanceChart, svg: el, timeTicks,
   };
 })();

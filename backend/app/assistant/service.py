@@ -450,7 +450,10 @@ WATCH_SYSTEM_ADDENDUM = (
     "critical events nobody can act on, 10,213 new events, 21 new critical, 4 "
     "level changes, 388 resolved, 7,522 orbit changes on 6,331 satellites. "
     "Copy figures from the tool results; do not estimate or recount them, and "
-    "leave out any number the tools did not give you."
+    "leave out any number the tools did not give you. If a tool result says "
+    "events are withheld, they come from official warnings that this view "
+    "may not show: use the totals from get_status and say nothing else about "
+    "them."
 )
 WATCH_USER_MESSAGE = "Write the change-of-watch log entry for this shift."
 

@@ -1315,7 +1315,9 @@
       else {
         state.messages.push({
           role: 'assistant',
-          content: failDetail || 'The watch log is unavailable right now.',
+          content: failDetail || (entry && entry.withheld
+            ? 'The latest watch log quotes an official warning, so the public view does not show it. Write a new log on the Watch page.'
+            : 'The watch log is unavailable right now.'),
         });
       }
       save();

@@ -1461,7 +1461,7 @@ plan_avoidance tool), `vigil-e.md` (escalation fields, /risk/{id}/escalation,
 (export/import, KESSLER_SNAPSHOT, /status.snapshot), `start-about.md`
 (POST /user-objects/from-catalog), `time-machine.md` (/scenarios), `watch.md`
 (who can act, the watch list, /approaches, the checked watch log, /validation,
-the benchmark card and the pages built on them). Also:
+the benchmark card, the public view and the pages built on them). Also:
 /status.last_run_error (v17 above) and GET /assistant/tools
 ({count, items:[{name, family: data|ui|report, summary}]}).
 

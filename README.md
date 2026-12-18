@@ -316,8 +316,11 @@ Dockerfile and a `docker-compose.yml` that run the app on Postgres:
 cd deploy && docker compose up --build
 ```
 
-A public server should set `KESSLER_SPACETRACK_CDMS=0`: Space-Track's conjunction
-messages may not be passed on.
+Space-Track's conjunction messages may not be passed on. Set `KESSLER_PUBLIC_VIEW=1`
+on any screen other people can see: a public server, a recording, a talk. The events
+that come from those messages still count in every total, but no list, page, tool or
+log shows them, and the top bar says "Public view". `KESSLER_SPACETRACK_CDMS=0` goes
+further and stops downloading them.
 
 ## Running without a network
 

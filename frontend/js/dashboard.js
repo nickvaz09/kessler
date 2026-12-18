@@ -332,7 +332,7 @@
     els.statCritical.textContent = st.critical_count == null ? '—' : FMT.num(someone);
     els.statCritical.classList.toggle('is-critical', someone > 0);
     els.statCriticalSub.textContent = nobody
-      ? `${FMT.num(nobody)} more ${nobody === 1 ? 'is' : 'are'} between dead objects, which nobody can move.`
+      ? `${FMT.num(nobody)} more ${nobody === 1 ? 'has' : 'have'} no working satellite in ${nobody === 1 ? 'it' : 'them'}, so nobody can act.`
       : 'Chance of collision 1 in 10,000 or higher';
     /* whichever matters more leads the card: critical when there is any */
     const critLead = crit > 0;
@@ -1993,7 +1993,7 @@
     logCheck = c ? (spoken ? { claims: c.spoken_claims, loose: c.spoken_loose } : c) : null;
     els.watchlogMeta.textContent = FMT.rel(e.created_at);
     els.watchlogBody.innerHTML =
-      `<div class="log log--sheet">${KWatch.renderLog(spoken || e.summary_md, logCheck)}</div>` +
+      `<div class="log log--sheet">${e.withheld ? KWatch.withheld() : KWatch.renderLog(spoken || e.summary_md, logCheck)}</div>` +
       `<div class="sheet-foot">${KWatch.badge(c)}<a href="/watch.html">Full log and checks</a></div>`;
   }
 

@@ -155,6 +155,16 @@ def spacetrack_cdms_enabled() -> bool:
     return raw not in ("0", "false", "no", "off")
 
 
+def public_view() -> bool:
+    """KESSLER_PUBLIC_VIEW truthiness ('1'/'true'/'yes'/'on', case-insens): the
+    view for a screen other people can see - a public server, a recording, a
+    talk. Events that come from Space-Track's conjunction messages still count
+    in every total, but they are never listed or described, because those
+    messages may not be passed on. Read per call, never cached at import."""
+    raw = os.environ.get("KESSLER_PUBLIC_VIEW", "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
 def spaceweather_enabled() -> bool:
     """KESSLER_SPACEWEATHER: live NOAA space-weather fetches on (default) or
     off ('0'/'false'/'no'/'off'). Off, every space-weather surface degrades

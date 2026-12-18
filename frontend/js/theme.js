@@ -108,6 +108,22 @@
     pill.setAttribute('aria-label', pill.title);
   }
 
+  /* The public view (KESSLER_PUBLIC_VIEW on the server): official warnings are
+     counted and never shown. Every page says so while it is on. */
+  function syncPublicPill(on) {
+    const right = document.querySelector('.topbar .topbar__right');
+    let pill = document.getElementById('pv-pill');
+    if (!on || !right) { if (pill) pill.remove(); return; }
+    if (pill) return;
+    pill = document.createElement('span');
+    pill.id = 'pv-pill';
+    pill.className = 'pv-pill';
+    pill.textContent = 'Public view';
+    pill.title = 'Official warnings are counted here and never shown: they may not be passed on.';
+    pill.setAttribute('aria-label', `Public view. ${pill.title}`);
+    right.insertBefore(pill, right.firstChild);
+  }
+
   async function pollLive() {
     const pill = document.getElementById('live-pill');
     try {
@@ -115,6 +131,7 @@
       if (!res.ok) throw new Error(String(res.status));
       const st = await res.json();
       syncSwPill(st.space_weather);
+      syncPublicPill(st.public_view);
       if (!pill) return;
       const text = pill.querySelector('.live-pill__text');
       pill.classList.remove('is-stale', 'is-down');

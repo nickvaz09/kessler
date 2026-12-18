@@ -246,7 +246,7 @@
   async function loadLog() {
     const res = await fetch('/watchlog?limit=1', { headers: { Accept: 'application/json' } });
     const e = res.ok ? (await res.json()).entries[0] : null;
-    if (!e || !e.check || e.check.wrong) return;
+    if (!e || !e.check || e.check.wrong || e.withheld) return;
     $('log-badge').innerHTML = KWatch.badge(e.check);
     $('log-when').textContent = FMT.when(e.created_at);
     $('log-body').innerHTML = KWatch.renderLog(e.summary_md, e.check);

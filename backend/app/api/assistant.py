@@ -217,6 +217,12 @@ def narrate(conjunction_id: int, client=None) -> dict:
     cached in-process for 10 minutes per conjunction id - a cache hit
     returns without touching the client or the DB.
     """
+    if config.public_view():        # asked before the cache: a kept copy is no pass
+        conn = db.get_conn()
+        try:
+            conjunctions_api.require_shown(conn, conjunction_id)
+        finally:
+            conn.close()
     now = time.monotonic()
     cached = _narrate_cache.get(conjunction_id)
     if cached is not None and cached[0] > now:

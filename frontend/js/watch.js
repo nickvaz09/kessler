@@ -84,9 +84,9 @@
     }
     if (box.dataset.log === String(e.id)) { tickMeta(); return; }
     box.dataset.log = e.id;
-    box.innerHTML = KWatch.renderLog(e.summary_md, e.check);
+    box.innerHTML = e.withheld ? KWatch.withheld(true) : KWatch.renderLog(e.summary_md, e.check);
     $('log-badge').innerHTML = KWatch.badge(e.check);
-    $('log-legend').hidden = !e.check;
+    $('log-legend').hidden = !e.check || !!e.withheld;
     renderCheck(e);
     tickMeta();
   }
@@ -115,10 +115,10 @@
       return `<article class="past__item${isOpen ? ' is-open' : ''}${e === pinned ? ' is-pinned' : ''}" data-log="${esc(e.id)}">` +
         `<button type="button" class="past__row" aria-expanded="${isOpen}">` +
           `<span class="past__when">${esc(FMT.when(e.created_at, { day: false }))}</span>` +
-          `<span class="past__gist">${esc(gist(e.summary_md))}</span>${KWatch.badge(e.check)}` +
+          `<span class="past__gist">${esc(e.withheld ? 'Not shown in the public view' : gist(e.summary_md))}</span>${KWatch.badge(e.check)}` +
           '<svg class="past__chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</button>' +
-        (isOpen ? `<div class="past__body log">${KWatch.renderLog(e.summary_md, e.check)}` +
+        (isOpen ? `<div class="past__body log">${e.withheld ? KWatch.withheld() : KWatch.renderLog(e.summary_md, e.check)}` +
           (e.check && e.check.audited ? '<p class="past__note">Written before the check existed. Checked later against the data Kessler had at the time.</p>' : '') + '</div>' : '') +
         '</article>';
     }).join('') + (total - 1 > pastShown

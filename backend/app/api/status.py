@@ -79,7 +79,9 @@ def _space_weather(conn, active_items) -> dict | None:
 def get_status(conn=Depends(db.get_db)):
     catalog_size = conn.execute("SELECT COUNT(*) FROM satellites").fetchone()[0]
 
-    active_items = conjunctions_api.active_summaries(conn)
+    # totals count every event, the official warnings too (see the public view
+    # in api/conjunctions.py: counted here, never listed anywhere)
+    active_items = conjunctions_api.active_summaries(conn, everything=True)
     levels = [item["risk_level"] for item in active_items]
     critical_who = [item["who"] for item in active_items
                     if item["risk_level"] == "critical"]
@@ -111,6 +113,10 @@ def get_status(conn=Depends(db.get_db)):
         "critical_actionable": sum(1 for w in critical_who if w != "nobody"),
         "critical_steerable": critical_who.count("steer"),
         "critical_nobody": critical_who.count("nobody"),
+        # how many of the active events come from official warnings, and
+        # whether this server lists them (false) or only counts them (true)
+        "official_events": sum(1 for item in active_items if item["official"]),
+        "public_view": config.public_view(),
         "approaches_open": approaches_api.open_count(conn),
         "satellites_screened": int(db.get_meta(conn, "screened_satellites") or 0) or None,
         "last_ingest_at": last_ingest_at,

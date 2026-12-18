@@ -1008,6 +1008,21 @@ def _site_from_context(context) -> tuple[float, float, float]:
 
 # --- DATA tool handlers ------------------------------------------------------
 
+def _require_shown(rt, cid: int) -> None:
+    """The public view counts official warnings and shows none of them
+    (api/conjunctions.py): a tool must not open one by its id either."""
+    try:
+        conjunctions_api.require_shown(rt.conn, cid)
+    except HTTPException as exc:
+        raise ToolError(str(exc.detail))
+
+
+WITHHELD_NOTE = (
+    "{n} more events match, but they come from official warnings, which this "
+    "view counts and may not show. Give totals from get_status and say "
+    "nothing else about them.")
+
+
 def _tool_get_status(rt, args):
     return status_api.get_status(rt.conn)
 
@@ -1022,12 +1037,13 @@ def _tool_list_conjunctions(rt, args):
     # same split as GET /conjunctions: an 'active' row whose TCA has passed
     # since the last refresh counts as past, never as upcoming
     if status == "active":
-        items = conjunctions_api.active_summaries(rt.conn)
+        items = conjunctions_api.active_summaries(rt.conn, everything=True)
     elif status == "past":
         items = conjunctions_api.query_summaries(
-            rt.conn, conjunctions_api.PAST_WHERE, (conjunctions_api.now_iso(),))
+            rt.conn, conjunctions_api.PAST_WHERE, (conjunctions_api.now_iso(),),
+            everything=True)
     else:
-        items = conjunctions_api.query_summaries(rt.conn)
+        items = conjunctions_api.query_summaries(rt.conn, everything=True)
     if risk:
         items = [i for i in items if i["risk_level"] == risk]
     search = (args.get("search") or "").strip().lower()
@@ -1043,9 +1059,15 @@ def _tool_list_conjunctions(rt, args):
         raise ToolError("who must be one of someone|nobody")
     if who:
         items = [i for i in items if (i["who"] == "nobody") == (who == "nobody")]
+    matched = len(items)
+    items = conjunctions_api.shown(items)
     items.sort(key=conjunctions_api.sort_key)
     limit = _clamped_limit(args, default=20, cap=50)
-    return {"count": len(items), "items": items[:limit]}
+    out = {"count": len(items), "items": items[:limit]}
+    if matched > len(items):
+        out["withheld"] = matched - len(items)
+        out["note"] = WITHHELD_NOTE.format(n=matched - len(items))
+    return out
 
 
 def _tool_get_conjunction(rt, args):
@@ -1100,6 +1122,7 @@ def _tool_search_objects(rt, args):
 
 def _tool_get_risk(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     try:
         return risk_api.get_risk(cid, rt.conn)
     except HTTPException as exc:
@@ -1108,6 +1131,7 @@ def _tool_get_risk(rt, args):
 
 def _tool_explain_risk(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     try:
         return risk_api.explain_risk(cid, rt.conn)
     except HTTPException as exc:
@@ -1238,6 +1262,7 @@ def _call_maneuver(fn, cid: int, dv: float, burn_iso: str, conn):
 
 def _tool_simulate_maneuver(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     dv = _require_number(args, "dv_along_ms")
     if not (-DV_ALONG_MAX_MS <= dv <= DV_ALONG_MAX_MS):
         raise ToolError(
@@ -1278,6 +1303,7 @@ def _tool_simulate_maneuver(rt, args):
 
 def _tool_optimize_maneuver(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     target = args.get("target_miss_m")
     if target is None:
         target = OPTIMIZE_DEFAULT_TARGET_MISS_M
@@ -1337,6 +1363,7 @@ def _tool_optimize_maneuver(rt, args):
 
 def _tool_plan_avoidance(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     target = args.get("target_miss_m")
     if target is not None:
         if isinstance(target, bool):
@@ -1599,6 +1626,7 @@ def _tool_show_trajectory(rt, args):
 
 def _tool_show_encounter(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     row = rt.conn.execute(
         """
         SELECT c.time_of_closest_approach AS tca,
@@ -1633,6 +1661,7 @@ def _tool_show_encounter(rt, args):
 
 def _tool_open_simulator(rt, args):
     cid = _require_int(args, "conjunction_id")
+    _require_shown(rt, cid)
     # Existence check only - active or past: replaying a past encounter in
     # the simulator is a legitimate use (the ephemeris endpoint reconstructs
     # the window around TCA either way).
