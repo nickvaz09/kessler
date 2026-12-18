@@ -884,7 +884,7 @@ body.moved .hint { opacity: 0; }
       <article class="card" data-step="1">
         <svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><circle class="fill" cx="9" cy="23" r="4.2"/><path d="M15.5 16.5 26 6M17.5 6H26v8.5"/></svg>
         <h3>Says who can act</h3>
-        <p>Most alerts are between two dead objects. Those go last.</p>
+        <p>Most official warnings are between two dead objects. Those go last.</p>
       </article>
       <article class="card" data-step="2">
         <svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22c6-11 20-11 26 0"/><circle class="fill" cx="20.6" cy="14.6" r="2.8"/><circle cx="12.2" cy="14.3" r="2.8"/></svg>
@@ -942,14 +942,15 @@ body.moved .hint { opacity: 0; }
 </section>
 
 <!-- WHO CAN ACT (live from /status; printed: 17 December 2026) ======================= -->
-<section class="slide" id="s-act" aria-label="Who can act: most critical alerts are between objects nobody controls">
+<section class="slide" id="s-act" aria-label="Who can act: critical alerts, split by whether anyone can act">
   <div class="stage"><div class="split wide-l">
     <div>
       <div class="kicker anim" style="--d:0.05s">Who can act</div>
       <h2 class="h-display anim" style="--d:0.12s; font-size:calc(70 * var(--u))"><span class="num" data-v="critical">55</span> critical alerts.<br>
         <span class="dim">In <span class="num" data-v="nobody">32</span>, nobody can act.</span></h2>
-      <p class="body anim" style="--d:0.3s">Most alerts are between two objects nobody controls. Kessler reads the public
-        register and each satellite’s own orbit history, and puts the alerts <b>someone can act on</b> first.</p>
+      <p class="body anim" style="--d:0.3s">Of <span data-v="ow-warnings">613</span> official warnings since July,
+        <span data-v="ow-nobody">600</span> had no working satellite in them. Kessler reads the public register and each
+        satellite’s own orbit history, and puts the alerts <b>someone can act on</b> first.</p>
       <div class="proofs" data-step="3" data-at="2800">
         <div><div class="v"><span data-v="st-deb">3</span> of <span data-v="st-deb-n">8,729</span></div>
           <p>pieces of debris and rocket stages were wrongly marked as able to steer (<span data-v="st-deb-pct">0.03</span>%)</p></div>
@@ -2264,6 +2265,9 @@ body.moved .hint { opacity: 0; }
     if (ow && ow.compared > 0) {
       setV('ow-found', num(ow.found)); setV('ow-compared', num(ow.compared));
       setV('ow-nodata', num(ow.no_fresh_orbit_data));
+      if (ow.no_working_satellite > 0) {
+        setV('ow-nobody', num(ow.no_working_satellite)); setV('ow-warnings', num(ow.warnings));
+      }
     }
     const ap = r.approaches && r.approaches.record;
     if (ap && ap.orbit_changes > 0) {

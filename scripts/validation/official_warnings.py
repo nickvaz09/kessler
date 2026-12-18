@@ -7,6 +7,9 @@ within the screening distance around the official time.
 
 Pairs without element sets from the five days before are left out and counted.
 
+It also counts the warnings in which neither object is a working satellite, by
+the app's own rule for who can act: those are the ones nobody can do anything about.
+
     .venv/bin/python scripts/validation/official_warnings.py
 """
 from datetime import datetime
@@ -16,6 +19,10 @@ from common import read_only, save, share
 from sgp4.api import Satrec, jday
 
 from backend.app import config
+from backend.app.api import conjunctions
+
+OFFICIAL = ("EXISTS (SELECT 1 FROM cdm_messages x WHERE x.conjunction_id = c.id"
+            " AND x.source = 'spacetrack')")
 
 MAX_AGE_DAYS = 5.0
 SEARCH_S = 600.0                # look this long before and after the official time
@@ -74,8 +81,12 @@ def main() -> None:
                      (tca - _t(e["at"])).total_seconds() / 3600.0))
     r = np.array(rows)
     found = r[:, 0] < config.SCREENING_THRESHOLD_KM
+    nobody = sum(item["who"] == "nobody"
+                 for item in conjunctions.query_summaries(conn, OFFICIAL))
     save("official_warnings", {
         "warnings": len(events), "compared": len(r), "no_fresh_orbit_data": skipped,
+        "no_working_satellite": nobody,
+        "no_working_satellite_percent": share(nobody, len(events)),
         "within_km": config.SCREENING_THRESHOLD_KM,
         "found": int(found.sum()), "found_percent": share(int(found.sum()), len(r)),
         "time_error_s": {"median": round(float(np.median(r[found, 1])), 2),

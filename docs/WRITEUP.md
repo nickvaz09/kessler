@@ -122,8 +122,10 @@ anything. Kessler adds that to every event:
 - **Operator.** One of the two is a working satellite, but it was never seen to move.
 - **Nobody.** Debris, rocket stages and dead satellites. The pair can only be watched.
 
-On 17 December 2026 there were 55 critical events. In 32 of them, nobody could act.
-The lists, the wall and the log all lead with the other 23.
+Of the 613 official public warnings stored from July to December 2026, 600 had no
+working satellite in them (`scripts/validation/official_warnings.py`). On 17 December
+2026 there were 55 critical events. In 32 of them, nobody could act. The lists, the
+wall and the log all lead with the other 23.
 
 The steering rule could mistake noisy data for a burn, so it was tested on objects
 that certainly can't steer. It marked **3 of 8,729** pieces of debris and rocket

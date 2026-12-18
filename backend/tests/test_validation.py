@@ -29,6 +29,7 @@ def test_every_report_is_served(tmp_path, monkeypatch):
         assert planted[part] == sum(k[part] for k in planted["by_kind"].values())
     found = body["reports"]["official_warnings"]
     assert found["warnings"] == found["compared"] + found["no_fresh_orbit_data"]
+    assert 0 < found["no_working_satellite"] <= found["warnings"]
     visits = body["reports"]["approaches"]["station_visits"]
     assert visits["ships"] == len(visits["visits"]) >= visits["seen_before_arrival"]
 

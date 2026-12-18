@@ -1,8 +1,10 @@
 {
- "measured_at": "2026-12-17T20:32:38Z",
+ "measured_at": "2026-12-18T07:50:50Z",
  "warnings": 613,
  "compared": 484,
  "no_fresh_orbit_data": 129,
+ "no_working_satellite": 600,
+ "no_working_satellite_percent": 97.88,
  "within_km": 15.0,
  "found": 479,
  "found_percent": 98.97,
