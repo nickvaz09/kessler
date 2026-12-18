@@ -163,6 +163,36 @@ def test_wrong_statements_in_plain_words_are_caught(conn, right, wrong, kind):
     assert {c["kind"] for c in bad} == {kind}, bad
 
 
+# the public view lists no official warning, so this count stands without a list
+COUNT_ONLY = PLAIN.replace(
+    " The closest is #5417 COSMOS 970 DEB / CZ-4C R/B: 51 m apart on 25 Oct 03:03 UTC,"
+    " collision chance 1 in 340.",
+    " They come from official warnings that this view may not show.")
+
+
+def test_a_count_without_a_list_is_not_about_the_list_above_it(conn):
+    """"2 critical events nobody can act on." right under the events someone can
+    act on: the number is checked as a total, and the words are not read as a
+    remark about the other heading's events."""
+    assert COUNT_ONLY != PLAIN and "#5417" not in COUNT_ONLY
+    result = factcheck.check(facts(conn), COUNT_ONLY, SPOKEN)
+    assert factcheck.problems(result) == []
+    assert any(c["kind"] == "total" and c["text"] == "2" and c["fact"].endswith("nobody can act on")
+               for c in result["claims"])
+    wrong = factcheck.check(
+        facts(conn), COUNT_ONLY.replace("**2 critical events nobody", "**12 critical events nobody"), SPOKEN)
+    assert [c["kind"] for c in wrong["claims"] if not c["ok"]] == ["total"]
+
+
+def test_a_remark_under_a_list_is_still_about_that_list(conn):
+    log = PLAIN.replace(" SENTINEL-6A's operator can act; it has been seen steering.",
+                        "\n  Nobody can act on this one.")
+    assert log != PLAIN
+    bad = [c for c in factcheck.check(facts(conn), log, SPOKEN)["claims"] if not c["ok"]]
+    assert [(c["kind"], c["text"]) for c in bad] == [("status", "Nobody can act")], bad
+    assert "#5419" in bad[0]["fact"]
+
+
 def test_facts_are_shown_in_plain_words(conn):
     claims = factcheck.check(facts(conn), PLAIN, SPOKEN)["claims"]
     shown = {c["text"]: c["fact"] for c in claims}

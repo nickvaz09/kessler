@@ -1393,11 +1393,14 @@ def check_summary(facts: Facts, text: str) -> list[Claim]:
                                     f"closest approach of critical event #{hit}"))
     fits = {"unseen": lambda who: who != "steer", "nobody": lambda who: who == "nobody",
             "someone": lambda who: who != "nobody"}
+    # lines that count events by who can act: "36 critical events nobody can act on"
+    counted = {rest.count("\n", 0, c.start) for c in claims
+               if c.kind == "total" and c.fact.endswith(_WHO_COUNTS)}
     for key, fit in fits.items():
         for m in _SAYS[key].finditer(rest):
             if any(c.start < m.end() and m.start() < c.end for c in claims):
                 continue
-            about = _events_meant(rest, m, by_line)
+            about = _events_meant(rest, m, by_line, counted)
             if about:
                 e = next((e for e in about if not fit(e["who"])), about[0])
                 claims.append(Claim("status", m.group(0), m.start(), m.end(), fit(e["who"]),
@@ -1410,15 +1413,24 @@ _WHO = {"steer": "involves a satellite that steers", "operator": "involves a wor
         "nobody": "does not involve a working satellite"}
 
 
-def _events_meant(text: str, m, by_line: dict[int, list[dict]]) -> list[dict]:
+_WHO_COUNTS = (_TOTAL_NAMES["decision"], _TOTAL_NAMES["nobody"])
+
+
+def _events_meant(text: str, m, by_line: dict[int, list[dict]],
+                  counted: frozenset | set = frozenset()) -> list[dict]:
     """The critical events a remark like "nobody can act" is about: the list right
-    below it when it is a heading, else the list right above it."""
+    below it when it is a heading, else the list right above it. A count with no
+    list of its own ("36 critical events nobody can act on.", on a line in
+    `counted`) is about neither: the number is checked as a total, and the list
+    above it belongs to another heading."""
     line = text.count("\n", 0, m.start())
     if line in by_line:                     # "nobody can act on 33; the top one is #12"
         return [e for e in by_line[line] if e["level"] == "critical"]
     tail = text[m.end():].split("\n")[0]
     step = 1 if re.fullmatch(r"[^.;]{0,30}:?\**\s*|[^;]{0,60}:\**\s*", tail) \
         and line + 1 in by_line else -1
+    if step < 0 and line in counted:
+        return []
     k, out, rows = line + step, [], text.split("\n")
     while k in by_line and not any(_SAYS[w].search(rows[k]) for w in ("nobody", "someone")):
         out += by_line[k]
