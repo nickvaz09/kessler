@@ -438,6 +438,9 @@
     const each = 2600;
     const t0 = performance.now();
     playLabel(true);
+    /* bring the whole replay into view, so the charts aren't cut off below the fold */
+    $('case').scrollIntoView({ block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     (function step(now) {
       const k = (now - t0) / each;
       const i = Math.floor(k);
