@@ -320,7 +320,7 @@ Space-Track's conjunction messages may not be passed on. Set `KESSLER_PUBLIC_VIE
 on any screen other people can see: a public server, a recording, a talk. The events
 that come from those messages still count in every total, but no list, page, tool or
 log shows them, and the top bar says "Public view". `KESSLER_SPACETRACK_CDMS=0` goes
-further and stops downloading them.
+further and stops downloading them. A snapshot file holds them too: keep it private.
 
 ## Running without a network
 
