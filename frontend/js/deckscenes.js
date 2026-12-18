@@ -743,8 +743,7 @@
       if (a < 0.02) return;
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.font = `500 ${Math.round(clamp(G.S * 0.0068, 10, 13))}px "JetBrains Mono", ui-monospace, monospace`;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '2.6px';
+      ctx.font = `600 ${Math.round(clamp(G.S * 0.0105, 12, 24))}px Inter, -apple-system, system-ui, sans-serif`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = align || 'left';
       ctx.fillStyle = '#dbe2ea';
@@ -773,7 +772,7 @@
       debris(true);
       const st = station(true);
       if (o.labels !== false) {
-        if (st) label('SPACE STATION', st.x + G.R * 0.16, st.y - G.R * 0.05, 0.9 * smooth(0.02, 0.3, st.z));
+        if (st) label('Space station', st.x + G.R * 0.16, st.y - G.R * 0.05, 0.9 * smooth(0.02, 0.3, st.z));
         /* the cloud's label sits where its ring is in front and clear of the globe */
         if (!G.debAt) {
           let bestU = 0, bestS = -9;
@@ -787,7 +786,7 @@
           G.debAt = [G.ex + v3[0] * G.R, G.ey - v3[1] * G.R, v3[0] >= 0 ? 1 : -1];
         }
         const [lx, ly, side] = G.debAt;
-        label('DEBRIS CLOUD', lx + side * 14, ly, 0.75, side > 0 ? 'left' : 'right');
+        label('Debris cloud', lx + side * 14, ly, 0.75, side > 0 ? 'left' : 'right');
       }
     }
     return {
@@ -827,8 +826,8 @@
     /* each orbit through the point: Iridium northbound, Cosmos just past its
        northernmost point, southbound */
     const ORB = [
-      { name: 'IRIDIUM 33', inc: 86.3994 * DEG, north: true, rgb: '169, 205, 255', n: 260 },
-      { name: 'COSMOS 2251', inc: 74.0355 * DEG, north: false, rgb: '226, 230, 236', n: 420 },
+      { name: 'Iridium 33', inc: 86.3994 * DEG, north: true, rgb: '169, 205, 255', n: 260 },
+      { name: 'Cosmos 2251', inc: 74.0355 * DEG, north: false, rgb: '226, 230, 236', n: 420 },
     ].map((b) => {
       const s0 = Math.asin(clamp(Math.sin(LAT) / Math.sin(b.inc), -1, 1));
       const uc = b.north ? s0 : Math.PI - s0;
@@ -993,8 +992,7 @@
       if (a < 0.02) return;
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.font = `500 ${Math.round(clamp(G.S * 0.0072, 10, 14))}px "JetBrains Mono", ui-monospace, monospace`;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '2.6px';
+      ctx.font = `600 ${Math.round(clamp(G.S * 0.0105, 12, 24))}px Inter, -apple-system, system-ui, sans-serif`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = side > 0 ? 'left' : 'right';
       ctx.fillStyle = '#dbe2ea';
