@@ -203,7 +203,8 @@ early_warning: {research: {pr_auc, latest_risk_pr_auc, …}, app_features: {…}
 - **Overview** leads with the critical events someone can act on, then the open
   approach alert. The right column shows the latest log with its check.
 - **Watch** (`watch.html`): the latest log, the check, approach alerts, the replayed
-  cases, the accuracy figures and tables, and every earlier log.
+  cases, the accuracy figures and tables, and every earlier log. `watch.html?log=286`
+  links to one log: it is shown unfolded above the earlier ones, however old it is.
 - **Alerts**: a `who` chip on every row and a "someone can act" filter.
 - **Object**: close approaches first, then neighbors in the same orbit, the register
   status and owner.

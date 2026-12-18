@@ -157,6 +157,7 @@
 
 .past__item { border-bottom: 1px solid var(--k-grid); }
 .past__item:last-child { border-bottom: 0; }
+.past__item.is-pinned { box-shadow: inset 3px 0 0 var(--k-accent); }
 .past__row {
   display: flex; align-items: center; gap: 16px;
   width: 100%; padding: 13px 18px;

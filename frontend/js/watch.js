@@ -28,10 +28,15 @@
   let older = false;                    /* more than the first 50 are loaded */
   const open = new Set();           /* earlier logs unfolded by the reader */
   let pastShown = PAST_PAGE;
+  /* watch.html?log=286 puts that one log, unfolded, above the earlier ones: a link
+     to a single log, however far back it is */
+  const pinId = Number(new URLSearchParams(window.location.search).get('log')) || 0;
+  let pinned = null;
 
   function checkOf(span) {
     const box = span.closest('[data-log]');
-    const e = entries.find((x) => String(x.id) === (box && box.dataset.log));
+    const id = box && box.dataset.log;
+    const e = entries.find((x) => String(x.id) === id) || (pinned && String(pinned.id) === id ? pinned : null);
     return e && e.check;
   }
 
@@ -99,15 +104,15 @@
   }
 
   function renderPast() {
-    const past = entries.slice(1);
+    const past = entries.slice(1).filter((e) => !pinned || e.id !== pinned.id);
     const box = $('past-list');
-    if (!past.length) {
+    if (!past.length && !pinned) {
       box.innerHTML = '<div class="empty">Earlier logs will collect here.</div>';
       return;
     }
-    box.innerHTML = past.slice(0, pastShown).map((e) => {
+    box.innerHTML = (pinned ? [pinned] : []).concat(past.slice(0, pastShown)).map((e) => {
       const isOpen = open.has(e.id);
-      return `<article class="past__item${isOpen ? ' is-open' : ''}" data-log="${esc(e.id)}">` +
+      return `<article class="past__item${isOpen ? ' is-open' : ''}${e === pinned ? ' is-pinned' : ''}" data-log="${esc(e.id)}">` +
         `<button type="button" class="past__row" aria-expanded="${isOpen}">` +
           `<span class="past__when">${esc(FMT.when(e.created_at, { day: false }))}</span>` +
           `<span class="past__gist">${esc(gist(e.summary_md))}</span>${KWatch.badge(e.check)}` +
@@ -186,6 +191,18 @@
     renderLatest();
     if (changed) renderPast();
     runBtn.hidden = !data.can_write;
+  }
+
+  async function loadPinned() {
+    if (!pinId || pinned) return;
+    const data = await get(`/watchlog?limit=1&before=${pinId + 1}`);
+    const e = (data.entries || [])[0];
+    if (!e || e.id !== pinId) return;             /* no such log: the page stays as it is */
+    pinned = e;
+    open.add(e.id);
+    renderPast();
+    const top = $('past-title').getBoundingClientRect().top + window.scrollY - 76;
+    window.scrollTo({ top: Math.max(0, top) });
   }
 
   /* --- approach alerts ---------------------------------------------------------- */
@@ -465,7 +482,7 @@
     }
   }
 
-  poll().then(() => {
+  poll().then(() => loadPinned().catch(() => {})).then(() => {
     if (window.location.hash) {
       const target = document.getElementById(window.location.hash.slice(1));
       if (target) target.scrollIntoView({ block: 'start' });
