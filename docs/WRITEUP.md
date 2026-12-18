@@ -78,7 +78,7 @@ off with one setting, and the accuracy reports in this repository hold totals on
 
 ## Finding close approaches
 
-Every refresh screens about 860 satellites against everything in low orbit for the
+Every refresh screens about 850 satellites against everything in low orbit for the
 next 72 hours: the space stations, the CubeSats, and every working U.S. satellite
 except the big fleets and the military ones.
 
@@ -93,7 +93,7 @@ a pass between two grid points was simply never seen. The fix works out, for eve
 events found in one test window went from 76 to 686. The simple version had been
 missing nine in ten.
 
-**Making it fast.** Screening 860 satellites against 30,000 objects in one go took
+**Making it fast.** Screening 850 satellites against 30,000 objects in one go took
 close to two minutes. Two objects can only meet if their heights overlap, so the
 satellites are now sorted by height, cut into groups, and each group is compared only
 with objects that reach its heights. The groups run side by side on eight processor
@@ -122,8 +122,8 @@ anything. Kessler adds that to every event:
 - **Operator.** One of the two is a working satellite, but it was never seen to move.
 - **Nobody.** Debris, rocket stages and dead satellites. The pair can only be watched.
 
-On 17 December 2026 there were 43 critical events. In 33 of them, nobody could act.
-The lists, the wall and the log all lead with the other 10.
+On 17 December 2026 there were 55 critical events. In 32 of them, nobody could act.
+The lists, the wall and the log all lead with the other 23.
 
 The steering rule could mistake noisy data for a burn, so it was tested on objects
 that certainly can't steer. It marked **3 of 8,729** pieces of debris and rocket

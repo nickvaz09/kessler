@@ -22,7 +22,7 @@ Kessler is free, open source and runs on a laptop.
 
 ## What it does
 
-- **Finds close approaches.** Every refresh screens about 860 satellites against the
+- **Finds close approaches.** Every refresh screens about 850 satellites against the
   whole catalog for the next 72 hours: the space stations, the CubeSats and every
   working U.S. satellite in low orbit, except the big fleets and the military ones,
   which have their own teams. Official conjunction messages from Space-Track are used
@@ -30,8 +30,8 @@ Kessler is free, open source and runs on a laptop.
 - **Says who can act.** Most alerts are between two objects nobody can move. Kessler
   reads the public satellite register and each satellite's own orbit history and sorts
   every event into *can steer*, *works but was never seen to steer* or *nobody*. On
-  17 December 2026, 33 of the 43 critical events were between objects nobody controls.
-  The other 10 come first.
+  17 December 2026, 32 of the 55 critical events were between objects nobody controls.
+  The other 23 come first.
 - **Notices a satellite moving in beside another one.** After every burn it sees,
   Kessler checks whether the satellite ended up in the orbit of somebody else's
   satellite: same plane, same height, close along the track. Docking flights to the
