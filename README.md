@@ -1,6 +1,6 @@
 # Kessler
 
-**An AI watch officer for satellites, and a check on everything it says.**
+**An SI watch officer for satellites, and a check on everything it says.**
 
 [![CI](https://github.com/nickvaz09/kessler/actions/workflows/ci.yml/badge.svg)](https://github.com/nickvaz09/kessler/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -12,7 +12,7 @@
 Kessler reads the public orbit data around the clock. It finds the close approaches
 that matter, says who can do something about each one, notices when a satellite moves
 in beside another one, and writes a short watch log in plain words. Before anyone
-reads that log, a second program with no AI in it looks up every time, distance,
+reads that log, a second program with no SI in it looks up every time, distance,
 chance and count in the database and marks whatever doesn't match.
 
 About 34,000 objects are tracked in orbit, and anyone can download where they are.
@@ -36,12 +36,12 @@ Kessler is free, open source and runs on a laptop.
   Kessler checks whether the satellite ended up in the orbit of somebody else's
   satellite: same plane, same height, close along the track. Docking flights to the
   space stations are told apart and labeled.
-- **Writes the watch log, then checks it.** An AI model (Claude) looks through the
+- **Writes the watch log, then checks it.** An SI model (Claude) looks through the
   live data with read-only tools and writes a short log: what changed, what needs a
   person, what can wait. A fixed set of patterns then finds each statement and looks
   it up. Wrong ones go back to the model to be corrected, at most twice. Whatever is
   still wrong or can't be looked up is marked on the page, with the value on record.
-- **Answers questions.** Kessler AI is an assistant with 29 tools. It reads the live
+- **Answers questions.** Kessler SI is an assistant with 29 tools. It reads the live
   data, drives the interface, plans avoidance burns, writes printable reports and
   narrates an encounter. It may only state numbers it has just fetched.
 - **Forecasts how an alert will end.** VIGIL, a model trained on ESA's public
@@ -56,7 +56,7 @@ Kessler is free, open source and runs on a laptop.
 - **Replays 2009.** The Iridium 33 and Cosmos 2251 collision, run through Kessler's
   own screening on the orbit data that was public before it happened.
 
-![The Watch page: the latest AI log with every checked statement underlined, and the count of statements that match the records](docs/images/kessler-watch.jpg)
+![The Watch page: the latest SI log with every checked statement underlined, and the count of statements that match the records](docs/images/kessler-watch.jpg)
 
 ## How well it works
 
@@ -66,7 +66,7 @@ shows them with the misses next to the hits.
 
 | Question | Result | What to keep in mind |
 |---|---|---|
-| How often is the AI's watch log right? | **99.4%** of 20,458 statements in 293 logs. 88 of the 113 wrong ones repeated wrong totals from two of Kessler's own tools, both fixed since | 2,217 more numbers had no record to compare with |
+| How often is the SI's watch log right? | **99.4%** of 20,458 statements in 293 logs. 88 of the 113 wrong ones repeated wrong totals from two of Kessler's own tools, both fixed since | 2,217 more numbers had no record to compare with |
 | Does the check catch mistakes? | **94%** of 6,210 mistakes planted on purpose were caught, 2.5% were marked as unchecked and 3.9% were missed | The check was improved on the same logs it is measured on |
 | Does the screening agree with the standard tool? | **734 of 734** passes that CelesTrak's SOCRATES lists with STK were found, each within 0.05 s, and 99 in 100 within 19 m (the largest gap was 138 m). All 276 that Kessler found the other way round are in the SOCRATES list | Same orbit data on both sides, so this tests the search and the math |
 | Does it find what the U.S. Space Force warns about? | **479 of 484** official warnings (99%), typically 0.5 s and 292 m off | 129 more warnings had no fresh public orbit data |
@@ -129,7 +129,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # Optional but recommended: a free Space-Track account for the full catalog and the
-# official messages, and an Anthropic key for Kessler AI and the watch log.
+# official messages, and an Anthropic key for Kessler SI and the watch log.
 cp .env.example .env   # edit, then: set -a; source .env; set +a
 
 # One refresh: download the catalog, screen the next 72 hours, score every event.
@@ -143,11 +143,11 @@ cp .env.example .env   # edit, then: set -a; source .env; set +a
 ```
 
 Set `KESSLER_REFRESH_INTERVAL_H=6` to refresh on a schedule and `KESSLER_WATCH_MODE=1`
-to have the AI write a checked log after each refresh (this spends API credits). The
+to have the SI write a checked log after each refresh (this spends API credits). The
 accuracy reports can be measured again on your own data:
 
 ```bash
-.venv/bin/python scripts/validation/ai_logs.py            # the logs, and planted mistakes
+.venv/bin/python scripts/validation/si_logs.py            # the logs, and planted mistakes
 .venv/bin/python scripts/validation/official_warnings.py
 .venv/bin/python scripts/validation/approaches.py
 .venv/bin/python scripts/validation/steering.py
@@ -168,7 +168,7 @@ backend/app/ingestion/                          backend/app/models/
   pipeline.py    one refresh, start to end        maneuver.py     avoidance plan
         │                                         lab/            the research code
         └──────────► SQLite or Postgres ◄──────────────┘
-                          │        backend/app/assistant/   Kessler AI, watch log,
+                          │        backend/app/assistant/   Kessler SI, watch log,
                           │                                 and the check (factcheck.py)
                           │        backend/app/scenarios/   Time Machine
                           │        backend/app/spaceweather.py, snapshot.py
@@ -177,8 +177,12 @@ backend/app/ingestion/                          backend/app/models/
                           │
                 frontend/   (plain JavaScript, no build step, light and dark)
    Overview · Watch · Alerts · Fleet · Time Machine · Model · About · Object
-   · Protect a satellite · Ops wall
+   · Protect a satellite · Ops wall · Slides
 ```
+
+The slides are a page of the app too: `/deck.html` is a short presentation that reads
+its numbers from the running app, and `/deck.html?full` adds the longer cut. Arrow
+keys move between slides.
 
 ## API
 
@@ -194,7 +198,7 @@ backend/app/ingestion/                          backend/app/models/
 | `POST /conjunctions/{id}/maneuver`, `/avoidance-plan` | A what-if burn; the smallest burn that clears the alert line |
 | `GET /approaches`, `GET /approaches/{id}` | Approach alerts, with the distance over time |
 | `GET /approaches/cases`, `/cases/{slug}` | Real cases replayed on the data public at the time |
-| `GET /watchlog` | The AI watch logs, each with its check (`POST /watchlog/run` writes one) |
+| `GET /watchlog` | The SI watch logs, each with its check (`POST /watchlog/run` writes one) |
 | `GET /validation` | The accuracy reports |
 | `GET /risk/{id}`, `/explain` | The model's forecast and what moved it |
 | `GET /model/card`, `/model/benchmark` | How the model was trained and tested |
@@ -203,7 +207,7 @@ backend/app/ingestion/                          backend/app/models/
 | `GET/POST /user-objects`, `/from-catalog`, `/{id}/screen`, `/{id}/window-scan` | Your own satellites and planned orbits |
 | `GET /scenarios`, `/scenarios/{id}`, `/ephemeris`, `/debris` | Time Machine |
 | `GET /spaceweather`, `/impact`, `/orbit` | Live NOAA conditions and what they do to orbits |
-| `POST /assistant/chat`, `/chat/stream`, `GET /assistant/tools` | Kessler AI |
+| `POST /assistant/chat`, `/chat/stream`, `GET /assistant/tools` | Kessler SI |
 | `POST /assistant/narrate`, `/tts` | Narration for a replay, and its voice |
 | `GET /reports/{id}` | Printable reports written by the assistant |
 | `POST /ingest/refresh` | Development only: run a refresh |
@@ -212,10 +216,10 @@ Interactive docs are at `/docs`. The exact response shapes are in `docs/CONTRACT
 the design notes for the larger features are in `docs/v2/`, and `docs/WRITEUP.md` tells
 how each part works, what went wrong along the way and how it was tested.
 
-## Kessler AI and the watch log
+## Kessler SI and the watch log
 
-Kessler AI is the assistant at the bottom right of every page. It runs on the server
-as a tool loop on `claude-opus-5-5` (change it with `KESSLER_AI_MODEL`). Its data
+Kessler SI is the assistant at the bottom right of every page. It runs on the server
+as a tool loop on `claude-opus-5-5` (change it with `KESSLER_SI_MODEL`). Its data
 tools read the live database, and its interface tools move the app: open a page,
 select an object on the globe, set a filter, start a replay. Reports it writes are
 built from database rows and served at `/reports/{id}`. It needs `ANTHROPIC_API_KEY`
@@ -233,7 +237,7 @@ The watch log uses the same data tools, read-only. What comes back goes through
    matched, and where each leftover is in the text. The page shows a green count or a
    red one, and a click on a marked phrase shows the value on record.
 
-The check has no AI in it, so it can't be talked into anything.
+The check has no SI in it, so it can't be talked into anything.
 
 ## Risk model
 
@@ -326,7 +330,7 @@ messages may not be passed on.
 3. **The approach cases.** `scripts/fetch_approach_cases.py` downloads the orbit
    history behind the replayed cases, and `scripts/backfill_approaches.py` runs the
    approach rule over all the history a database already holds.
-4. **Keys.** Kessler AI and the watch log need `ANTHROPIC_API_KEY`, and the voice
+4. **Keys.** Kessler SI and the watch log need `ANTHROPIC_API_KEY`, and the voice
    needs `ELEVENLABS_API_KEY`. Without them, the app says so in plain words.
 
 ## Development
