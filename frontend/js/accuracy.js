@@ -15,8 +15,8 @@
 
   const CAUSE = {
     'wrong total from a Kessler tool': ['Repeated a wrong total from one of Kessler’s own tools', 'Both tools fixed'],
-    'dead satellite called active': ['Called a dead or unknown satellite active', 'The AI now gets each satellite’s status'],
-    'slip by the model': ['Misread or mistyped a value', 'The check sends these back to the AI'],
+    'dead satellite called active': ['Called a dead or unknown satellite active', 'The SI now gets each satellite’s status'],
+    'slip by the model': ['Misread or mistyped a value', 'The check sends these back to the SI'],
   };
   const KIND = {
     tca: 'Time of closest approach', miss: 'Miss distance', speed: 'Relative speed',
@@ -29,11 +29,11 @@
   function tiles(r) {
     const out = [];
     const add = (figure, title, text) => out.push({ figure, title, text });
-    if (r.ai_logs) {
-      const a = r.ai_logs.audit;
-      const p = r.ai_logs.planted_errors;
+    if (r.si_logs) {
+      const a = r.si_logs.audit;
+      const p = r.si_logs.planted_errors;
       const tool = a.causes['wrong total from a Kessler tool'] || 0;
-      add(pct(a.statements - a.wrong, a.statements), 'of the AI’s checked statements were right',
+      add(pct(a.statements - a.wrong, a.statements), 'of the SI’s checked statements were right',
         `${n(a.wrong)} of ${n(a.statements)} were wrong in its first ${n(a.logs)} logs. ${n(tool)} of those came from two bugs in Kessler’s own tools, now fixed.`);
       add(pct(p.caught, p.planted, 0), 'of planted mistakes were caught',
         `${n(p.planted)} right statements were made wrong on purpose. The check caught ${n(p.caught)}, marked ${n(p.marked)} as unchecked and missed ${n(p.missed)}.`);
@@ -83,14 +83,14 @@
 
   function blocks(r) {
     const out = [];
-    if (r.ai_logs) {
-      const a = r.ai_logs.audit;
-      const p = r.ai_logs.planted_errors;
+    if (r.si_logs) {
+      const a = r.si_logs.audit;
+      const p = r.si_logs.planted_errors;
       out.push(block('What was wrong in the logs',
         `All ${n(a.logs)} logs from ${esc(day(a.from))} to ${esc(day(a.to))}, before the check existed, compared with the data Kessler had at the time. ${n(a.numbers_not_checked)} more numbers had no record to compare with.`,
         table([txt('Mistake'), num('Found'), txt('Since then')], Object.entries(a.causes)
           .sort((x, y) => y[1] - x[1]).map(([k, v]) => [(CAUSE[k] || [esc(k)])[0], n(v), (CAUSE[k] || ['', ''])[1]])),
-        r.ai_logs.measured_at));
+        r.si_logs.measured_at));
       const kinds = Object.entries(p.by_kind).sort((x, y) => y[1].caught / y[1].planted - x[1].caught / x[1].planted);
       out.push(block('Planted mistakes, by type',
         'One digit changed, or a value swapped with another one from the same log. The check was improved on these same logs, so it may catch a little less in new ones.',
@@ -99,7 +99,7 @@
           return [KIND[k] || esc(k), n(v.planted),
             `<span class="acc-bar"><i style="width:${share.toFixed(1)}%"></i></span><span class="acc-pct">${share.toFixed(share > 99.5 && share < 100 ? 1 : 0)}%</span>`,
             n(v.marked), n(v.missed)];
-        })), r.ai_logs.measured_at));
+        })), r.si_logs.measured_at));
     }
     if (r.official_warnings) {
       const w = r.official_warnings;

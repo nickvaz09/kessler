@@ -1,6 +1,6 @@
-"""Kessler AI backend tests - hermetic: temp DB + DATA_DIR, FakeClient
+"""Kessler SI backend tests - hermetic: temp DB + DATA_DIR, FakeClient
 injected through service.chat's `client` parameter. No live Claude API calls,
-no network. Contract: docs/CONTRACTS.md 'Kessler AI - backend'.
+no network. Contract: docs/CONTRACTS.md 'Kessler SI - backend'.
 """
 import json
 import sys
@@ -189,7 +189,7 @@ def test_end_turn_reply_and_request_shape(seeded_db):
         assert banned not in call
     # frozen cached system prompt
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert "KESSLER AI" in call["system"][0]["text"]
+    assert "KESSLER SI" in call["system"][0]["text"]
     assert len(call["tools"]) == 29
     # volatile context in the FINAL user message envelope, not the system
     envelope = call["messages"][-1]["content"]
@@ -900,7 +900,7 @@ def test_stream_request_shape_and_high_effort_default(seeded_db):
 
 
 def test_effort_env_var_still_overrides(seeded_db, monkeypatch):
-    monkeypatch.setenv("KESSLER_AI_EFFORT", "low")
+    monkeypatch.setenv("KESSLER_SI_EFFORT", "low")
     fake = FakeClient([resp([text_block("ok")]),
                        resp([text_block("ok")])])
     _chat(fake)
@@ -1337,7 +1337,7 @@ def test_get_accuracy_reads_the_measured_reports(seeded_db, tmp_path, monkeypatc
 
 
 def test_get_changes_reports_true_totals_for_cut_lists(seeded_db, monkeypatch):
-    """The AI once wrote "60 new events" when there were hundreds: the tool gave
+    """The SI once wrote "60 new events" when there were hundreds: the tool gave
     it the length of a shortened list as the total."""
     from backend.app.api import changes
     full = {"since": None, "now": None,
@@ -1419,7 +1419,7 @@ def test_narrate_parses_beats_and_single_structured_call(seeded_db):
     # its own small frozen system prompt - not the chat prompt
     assert call["system"][0]["text"] is service.prompt.NARRATION_SYSTEM_PROMPT
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert "KESSLER AI, the operations assistant" not in call["system"][0]["text"]
+    assert "KESSLER SI, the operations assistant" not in call["system"][0]["text"]
     # event summary + ephemeris tca_state travel in the user message
     [message] = call["messages"]
     assert message["role"] == "user"
@@ -1429,7 +1429,7 @@ def test_narrate_parses_beats_and_single_structured_call(seeded_db):
 
 
 def test_narrate_effort_env_override(seeded_db, monkeypatch):
-    monkeypatch.setenv("KESSLER_AI_EFFORT", "low")
+    monkeypatch.setenv("KESSLER_SI_EFFORT", "low")
     fake = _narration_client()
     assistant_api.narrate(1, client=fake)
     assert fake.messages.calls[0]["output_config"]["effort"] == "low"

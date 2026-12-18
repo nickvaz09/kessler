@@ -34,7 +34,7 @@ services:
         required: false   # a fresh clone starts without credentials
     environment:
       KESSLER_DATABASE_URL: postgresql://kessler:kessler@db:5432/kessler
-      # ANTHROPIC_API_KEY: pass through from the host for the AI assistant.
+      # ANTHROPIC_API_KEY: pass through from the host for the SI assistant.
     ports:
       - "8000:8000"
     volumes:

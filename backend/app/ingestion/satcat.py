@@ -4,7 +4,7 @@ Orbit data says where an object is. It doesn't say whether anyone can steer it,
 and that decides what a close approach means: two dead objects can only be
 watched, a working satellite has an operator who can act. CelesTrak's satellite
 catalog carries an operational status code and an owner for every object, so
-Kessler stores both and every alert, filter and AI log reads them from here.
+Kessler stores both and every alert, filter and SI log reads them from here.
 
 Status codes (https://celestrak.org/satcat/status.php):
     +  operational          P  partly operational     B  backup or standby

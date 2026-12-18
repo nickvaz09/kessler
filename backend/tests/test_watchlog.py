@@ -287,7 +287,7 @@ def test_watch_pass_request_shape_data_tools_only(seeded_db):
 
 
 def test_watch_pass_effort_env_override(seeded_db, monkeypatch):
-    monkeypatch.setenv("KESSLER_AI_EFFORT", "medium")
+    monkeypatch.setenv("KESSLER_SI_EFFORT", "medium")
     fake = _watch_client()
     conn = db.get_conn()
     try:
@@ -295,6 +295,16 @@ def test_watch_pass_effort_env_override(seeded_db, monkeypatch):
     finally:
         conn.close()
     assert fake.messages.calls[0]["output_config"]["effort"] == "medium"
+
+
+def test_the_older_setting_name_still_works(monkeypatch):
+    monkeypatch.delenv("KESSLER_SI_EFFORT", raising=False)
+    monkeypatch.delenv("KESSLER_AI_EFFORT", raising=False)
+    assert service.setting("EFFORT", "low") == "low"
+    monkeypatch.setenv("KESSLER_AI_EFFORT", "medium")
+    assert service.setting("EFFORT", "low") == "medium"
+    monkeypatch.setenv("KESSLER_SI_EFFORT", "high")
+    assert service.setting("EFFORT", "low") == "high"
 
 
 def test_watch_pass_keyless_returns_none(seeded_db, monkeypatch, capsys):

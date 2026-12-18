@@ -5,14 +5,14 @@ writes the totals to reports/validation/<name>.json. The app serves those files
 (GET /validation) and shows them on the Watch page. Only totals are written:
 Space-Track's collision warnings may not be republished.
 
-    .venv/bin/python scripts/validation/ai_logs.py
+    .venv/bin/python scripts/validation/si_logs.py
     .venv/bin/python scripts/validation/approaches.py
     .venv/bin/python scripts/validation/official_warnings.py
     .venv/bin/python scripts/validation/socrates.py socrates.csv
     .venv/bin/python scripts/validation/steering.py
 
 They read the database at KESSLER_DB_PATH (default data/kessler.db) without
-changing it. Only `ai_logs.py --store` writes, and only to the logs it audited.
+changing it. Only `si_logs.py --store` writes, and only to the logs it audited.
 """
 import json
 import sqlite3

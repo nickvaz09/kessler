@@ -147,7 +147,7 @@ check = {checked, ok, wrong, unchecked, data_until,
 
 `before` is an entry id and pages backward. `can_write` is true when the server has
 an API key. `audited: true` marks an older entry that was checked afterwards by
-`scripts/validation/ai_logs.py --store`. `check` is `null` for an entry never
+`scripts/validation/si_logs.py --store`. `check` is `null` for an entry never
 checked. `POST /watchlog/run` writes one entry (503 without a key, 429 when the
 latest entry is under 30 minutes old).
 
@@ -165,7 +165,7 @@ unreadable report is left out.
 
 | Report | Measures |
 |---|---|
-| `ai_logs` | `audit` (every statement in the stored logs against the data of the time, with causes) and `planted_errors` (`planted = caught + marked + missed`, also `by_kind`) |
+| `si_logs` | `audit` (every statement in the stored logs against the data of the time, with causes) and `planted_errors` (`planted = caught + marked + missed`, also `by_kind`) |
 | `approaches` | `record` (alerts over all stored history, and the count at looser limits) and `station_visits` |
 | `official_warnings` | Kessler's screening next to public Space-Track warnings |
 | `socrates` | Kessler's screening next to CelesTrak's SOCRATES Plus list, on the same orbits |

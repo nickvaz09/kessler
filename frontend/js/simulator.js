@@ -141,9 +141,9 @@ const KSim = (() => {
   const TTS_GONE_TITLE = 'Voice isn’t set up on this server yet';
   /* one user-facing sentence for a missing Anthropic key, shared with the
      assistant (js/assistant.js) - operator detail only in tooltips */
-  const AI_NOKEY_TEXT = 'Kessler AI isn’t set up on this server yet.';
-  const AI_NEEDS_TITLE = 'Needs Kessler AI to be set up';
-  const AI_NOKEY_KEY = 'kessler.ai.nokey';   /* sessionStorage flag, see assistant.js */
+  const SI_NOKEY_TEXT = 'Kessler SI isn’t set up on this server yet.';
+  const SI_NEEDS_TITLE = 'Needs Kessler SI to be set up';
+  const SI_NOKEY_KEY = 'kessler.si.nokey';   /* sessionStorage flag, see assistant.js */
   const MNV_DV_DEFAULT = 0.05; /* manual what-if starting burn, m/s (QA A10) */
   const PATH_MAX = 400;      /* flyby-path decimation cap (points) */
   const PULSE_S = 1.2;       /* closest-approach ring pulse duration, s */
@@ -195,7 +195,7 @@ const KSim = (() => {
   let voiceGone = false;     /* server 503'd (no TTS key) - sticky per session */
   let spokenDone = new Set(); /* beat texts whose clip played to the end -
                                  resume-after-pause won't re-read them */
-  let aiGone = false;        /* narrate 503'd (no Anthropic key) - sticky */
+  let siGone = false;        /* narrate 503'd (no Anthropic key) - sticky */
   let pendingOpen = null;    /* open() called before the page finished loading */
 
   /* --- tiny DOM + listener helpers ------------------------------------------ */
@@ -642,7 +642,7 @@ const KSim = (() => {
 
   function onKeyCapture(ev) {
     if (!overlay) return;
-    /* keystrokes typed into the AI drawer (or any editable) never
+    /* keystrokes typed into the SI drawer (or any editable) never
        drive the sim - the assistant floats above this overlay and owns
        its own input. */
     const t = ev.target;
@@ -650,7 +650,7 @@ const KSim = (() => {
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
           t.tagName === 'SELECT' || t.isContentEditable) return;
       if (!overlay.contains(t) &&
-          t.closest('.kai-panel, .kai-modal, .kai-fab')) return;
+          t.closest('.ksi-panel, .ksi-modal, .ksi-fab')) return;
     }
     if (ev.key === 'Escape') {
       ev.preventDefault();
@@ -1543,22 +1543,22 @@ const KSim = (() => {
     }
   }
 
-  function readAiNoKey() {
-    try { return sessionStorage.getItem(AI_NOKEY_KEY) === '1'; } catch (_) { return false; }
+  function readSiNoKey() {
+    try { return sessionStorage.getItem(SI_NOKEY_KEY) === '1'; } catch (_) { return false; }
   }
 
-  /* Narrate needs Kessler AI (Anthropic key). Known missing - from this
+  /* Narrate needs Kessler SI (Anthropic key). Known missing - from this
      session's first 503 or the assistant's shared flag - disables Narrate
      and Voice (voice reads the narration) with a plain tooltip. */
-  function syncAiButtons() {
+  function syncSiButtons() {
     if (!refs || !refs.narBtn) return;
-    const gone = aiGone || readAiNoKey();
+    const gone = siGone || readSiNoKey();
     refs.narBtn.disabled = gone;
-    refs.narBtn.title = gone ? AI_NEEDS_TITLE : 'Narrate the pass with Kessler AI';
+    refs.narBtn.title = gone ? SI_NEEDS_TITLE : 'Narrate the pass with Kessler SI';
     if (gone && nar && nar.on) narrationOff();
     const vGone = gone || voiceGone;
     refs.voiceBtn.disabled = vGone;
-    refs.voiceBtn.title = gone ? AI_NEEDS_TITLE
+    refs.voiceBtn.title = gone ? SI_NEEDS_TITLE
       : voiceGone ? TTS_GONE_TITLE : 'Read the narration aloud';
     if (vGone && nar && nar.voice) {
       nar.voice = false;
@@ -1569,10 +1569,10 @@ const KSim = (() => {
     collectFocusables();
   }
 
-  function onAiAvailability(ev) {
+  function onSiAvailability(ev) {
     const avail = !!(ev && ev.detail && ev.detail.available);
-    if (avail) aiGone = false;
-    syncAiButtons();
+    if (avail) siGone = false;
+    syncSiButtons();
   }
 
   /* the server said 503 - no key configured; disable for the session */
@@ -1721,7 +1721,7 @@ const KSim = (() => {
   }
 
   async function toggleNarrate() {
-    if (!nar || nar.gone || nar.status === 'loading' || aiGone) return;
+    if (!nar || nar.gone || nar.status === 'loading' || siGone) return;
     if (nar.on) { narrationOff(); return; }
     if (nar.status === 'ready') {   /* beats cached for the session */
       nar.on = true;
@@ -1754,11 +1754,11 @@ const KSim = (() => {
       nar.status = 'error';
       if (err.status === 503) {
         /* no Anthropic key: one calm line, then Narrate + Voice go quiet */
-        aiGone = true;
-        try { sessionStorage.setItem(AI_NOKEY_KEY, '1'); } catch (_) { /* blocked */ }
+        siGone = true;
+        try { sessionStorage.setItem(SI_NOKEY_KEY, '1'); } catch (_) { /* blocked */ }
         nar.status = 'idle';
-        setCaption(AI_NOKEY_TEXT);
-        syncAiButtons();
+        setCaption(SI_NOKEY_TEXT);
+        syncSiButtons();
         setTimeout(() => { if (nar && !nar.on) setCaption(''); }, 6000);
         return;
       }
@@ -1788,7 +1788,7 @@ const KSim = (() => {
   }
 
   function toggleVoice() {
-    if (!nar || nar.gone || voiceGone || aiGone) return;
+    if (!nar || nar.gone || voiceGone || siGone) return;
     nar.voice = !nar.voice;
     refs.voiceBtn.classList.toggle('is-active', nar.voice);
     refs.voiceBtn.setAttribute('aria-pressed', String(nar.voice));
@@ -1971,8 +1971,8 @@ const KSim = (() => {
     /* header narration buttons become live with the layout */
     refs.narBtn.hidden = false;
     refs.voiceBtn.hidden = false;
-    syncAiButtons();            /* known no-key / no-voice -> disabled + tooltip */
-    addL(document, 'kessler:ai-availability', onAiAvailability);
+    syncSiButtons();            /* known no-key / no-voice -> disabled + tooltip */
+    addL(document, 'kessler:si-availability', onSiAvailability);
 
     addL(refs.playBtn, 'click', () => { if (!exp) setPlaying(!sim.playing); });
     addL(refs.autoBtn, 'click', () => { if (!exp) setZoomMode('AUTO'); });

@@ -1,6 +1,6 @@
 """Watch Mode endpoints.
 
-GET  /watchlog      - newest-first AI change-of-watch entries, plus `total` and
+GET  /watchlog      - newest-first SI change-of-watch entries, plus `total` and
                       `can_write` (false when the server has no key to write a
                       new one). `before=<id>` continues from an older entry.
 POST /watchlog/run  - run one watch pass NOW (the START SHIFT demo path).
@@ -63,7 +63,7 @@ def run_watchlog(conn=Depends(db.get_db)):
     """Run one watch pass immediately and return the new entry.
 
     COSTS REAL API TOKENS: one Claude agentic tool loop (up to 6 rounds,
-    effort 'low' unless KESSLER_AI_EFFORT overrides) per call. Dev/demo
+    effort 'low' unless KESSLER_SI_EFFORT overrides) per call. Dev/demo
     trigger only - scheduled entries come from the KESSLER_WATCH_MODE=1
     hook after each auto-refresh.
     """

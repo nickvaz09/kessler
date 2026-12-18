@@ -460,9 +460,9 @@ filtered, else `<count> OBJECTS`.
   favicon line in <head>:
   `<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="%2393a1b0"/><rect x="9" y="4.5" width="2" height="2" fill="%23dbe2ea"/></svg>'>`
 
-## v3 additions - Kessler AI assistant, Space-Track, Postgres/deploy
+## v3 additions - Kessler SI assistant, Space-Track, Postgres/deploy
 
-### Kessler AI - backend (backend/app/assistant/ + api/assistant.py)
+### Kessler SI - backend (backend/app/assistant/ + api/assistant.py)
 `POST /assistant/chat` runs a server-side agentic tool loop against the Claude
 API (Python SDK `anthropic`, already installed) and returns the reply plus UI
 actions for the frontend to apply.
@@ -473,8 +473,8 @@ Request:  {"messages":[{"role":"user","content":"…"},{"role":"assistant","cont
 Response: {"reply":"…","actions":[{"type":"navigate","url":"/object.html?id=41850"}],
            "report_url":null,"model":"claude-opus-4-8"}
 ```
-- Model `claude-opus-4-8` (env KESSLER_AI_MODEL overrides), `thinking={"type":"adaptive"}`
-  set explicitly, `output_config={"effort": os.environ.get("KESSLER_AI_EFFORT","medium")}`,
+- Model `claude-opus-4-8` (env KESSLER_SI_MODEL overrides), `thinking={"type":"adaptive"}`
+  set explicitly, `output_config={"effort": os.environ.get("KESSLER_SI_EFFORT","medium")}`,
   `max_tokens=16000`, NO temperature/top_p/top_k (400 on this model).
 - Prompt caching: FROZEN system prompt (no timestamps/ids interpolated) with
   `cache_control={"type":"ephemeral"}`; deterministic tool list order; volatile
@@ -484,7 +484,7 @@ Response: {"reply":"…","actions":[{"type":"navigate","url":"/object.html?id=41
   tool_use blocks, return all tool_results in ONE user message, `is_error: true`
   on tool failures; handle `pause_turn` by re-sending; cap 12 iterations; handle
   `stop_reason=="refusal"` (apologetic terse reply, no crash). Client created
-  lazily; anthropic.AuthenticationError -> HTTP 503 detail "Kessler AI needs an
+  lazily; anthropic.AuthenticationError -> HTTP 503 detail "Kessler SI needs an
   Anthropic API key: set ANTHROPIC_API_KEY (or `ant auth login`) and restart."
   anthropic.RateLimitError -> 429 with detail. Typed exception chain, never bare
   except around the API call.
@@ -520,12 +520,12 @@ Response: {"reply":"…","actions":[{"type":"navigate","url":"/object.html?id=41
   handling, report file creation + GET /reports/{id} + traversal rejection.
   No live API calls in tests.
 
-### Kessler AI - frontend (js/assistant.js + css/assistant.css, all 3 pages)
+### Kessler SI - frontend (js/assistant.js + css/assistant.css, all 3 pages)
 - Floating button fixed bottom-right on EVERY page: sharp 2px-radius rectangle,
-  mono 10.5px "KESSLER AI", panel-surface bg + hairline border (NOT a round FAB,
+  mono 10.5px "KESSLER SI", panel-surface bg + hairline border (NOT a round FAB,
   no gradients, no glow). Opens a fixed panel (380px wide, 60vh max, bottom-right,
-  hairline border, panel header "KESSLER AI · OPS ASSISTANT" + CLEAR + close).
-- Transcript: turn label rows (.label style: "YOU" / "KESSLER AI") over 12px sans
+  hairline border, panel header "KESSLER SI · OPS ASSISTANT" + CLEAR + close).
+- Transcript: turn label rows (.label style: "YOU" / "KESSLER SI") over 12px sans
   body; assistant text rendered with minimal safe markdown (escape first, then
   **bold**, `code`, - lists, [text](/relative-url) internal links only);
   "PROCESSING" animated-ellipsis line while awaiting; errors as .error-banner
@@ -595,7 +595,7 @@ Response: {"reply":"…","actions":[{"type":"navigate","url":"/object.html?id=41
   forward stream.text_stream deltas as text events, then get_final_message()
   for tool blocks. Mid-stream API errors -> one error event, close cleanly.
   The existing non-streaming POST /assistant/chat is unchanged (fallback +
-  tests). Default effort becomes 'high' (KESSLER_AI_EFFORT still overrides).
+  tests). Default effort becomes 'high' (KESSLER_SI_EFFORT still overrides).
 - NEW DATA/UI tool `show_encounter {conjunction_id}`: reads the pair + TCA
   from the DB, queues action `{type:'show_encounter', conjunction_id,
   primary_norad, secondary_norad, tca}`. Description: use when the user wants
@@ -924,7 +924,7 @@ on-demand screen; description warns ~20 s). New action: none beyond v5
   'SCREENING IS ON-DEMAND - RESULTS ARE NOT STORED' footnote; DELETE
   confirms via a second click ('CONFIRM?' state, 3 s timeout).
 
-## v7 additions - textured Earth, video export, ops wall, timeline, sky view, reentry, window scan, AI copilot/narrator/anomalies
+## v7 additions - textured Earth, video export, ops wall, timeline, sky view, reentry, window scan, SI copilot/narrator/anomalies
 
 ### Textured Earth (js/earthtex.js NEW + globe.js; assets in frontend/textures/)
 - Assets exist: textures/earth_day.jpg (Blue Marble NG 2048x1024),
@@ -1034,7 +1034,7 @@ on-demand screen; description warns ~20 s). New action: none beyond v5
   = count, sub-label = min miss; title tooltip full numbers; meta
   'COARSE 120 S SCAN - SCREENING-GRADE ONLY'.
 
-### AI: optimizer + narrator + anomalies
+### SI: optimizer + narrator + anomalies
 - models/maneuver.py gains optimize_dv(conn, conjunction_id, target_miss_m,
   burn_iso) -> search dv ∈ [-5, +5] (golden-section on each sign, two-body
   sandbox reuse) for minimum |dv| with new_miss >= target ->
@@ -1109,16 +1109,16 @@ on-demand screen; description warns ~20 s). New action: none beyond v5
   remains the whole path for the non-streaming fallback. STOP keeps live
   effects, drops deferred ones.
 - Step timeline: 'tool' SSE events append {label, done} steps rendered in
-  the live turn (.kai-steps, ▸ running pulsing --k-data-1 / ✓ done
+  the live turn (.ksi-steps, ▸ running pulsing --k-data-1 / ✓ done
   --k-text-3); a step completes when text resumes or the next tool starts.
-  The transient .kai-activity line is GONE; header meta shows the running
+  The transient .ksi-activity line is GONE; header meta shows the running
   step label.
 - Live rendering: text deltas re-render through the same safe renderMarkdown
   as completed turns (escape-first invariant unchanged); the caret is CSS
-  (.kai-body--live::after) and an empty live body shows a THINKING shimmer
-  (:empty::before). Markdown gains ###/##/# headings (.kai-h), ordered
-  lists, and --- rules (.kai-rule).
-- Layering: kai-fab 720, kai-panel 740, kai-modal 760 - all ABOVE the
+  (.ksi-body--live::after) and an empty live body shows a THINKING shimmer
+  (:empty::before). Markdown gains ###/##/# headings (.ksi-h), ordered
+  lists, and --- rules (.ksi-rule).
+- Layering: ksi-fab 720, ksi-panel 740, ksi-modal 760 - all ABOVE the
   encounter simulator (.ksim 700), so the assistant stays visible while a
   simulation it opened runs.
 - PAGE detection now includes 'fleet' and 'wall' (previously fell through
@@ -1141,7 +1141,7 @@ on-demand screen; description warns ~20 s). New action: none beyond v5
   played to the end - spokenDone set, cleared on close).
 - Keyboard isolation: sim onKeyCapture ignores events whose target is an
   editable (INPUT/TEXTAREA/SELECT/contenteditable) or sits inside
-  .kai-panel/.kai-modal/.kai-fab - typing to the assistant never drives
+  .ksi-panel/.ksi-modal/.ksi-fab - typing to the assistant never drives
   the transport.
 - SPACE CAMERA (simviews.js drawCamera + PLANE|CAMERA toggle in the sim's
   main panel header): perspective chase view - view axis Earth-center ->
@@ -1151,9 +1151,9 @@ on-demand screen; description warns ~20 s). New action: none beyond v5
   seeded-LCG starfield (no Math.random); disk-occlusion for trails/markers;
   live separation line + labels; wheel zoom & AUTO are plane-only
   (hidden on camera). sim.view: 'rel'|'cam'.
-- Assistant drawer: draggable left-edge resize (.kai-resize, 340px..92vw,
+- Assistant drawer: draggable left-edge resize (.ksi-resize, 340px..92vw,
   localStorage 'kesslerAI.width'). Launcher is now a 54px circular button:
-  orbit mark + 'AI' tag + pulsing --k-data-1 indicator dot.
+  orbit mark + 'SI' tag + pulsing --k-data-1 indicator dot.
 - Live turn: no caret while the body is empty (step timeline is the only
   motion during tool runs); THINKING shimmer suppressed once steps exist.
 - Dashboard: NOW button in #globe-speed (data-now) -> KGlobe.setSimTime(now)
@@ -1169,14 +1169,14 @@ on-demand screen; description warns ~20 s). New action: none beyond v5
 
 ### Cascade (frontend/js/cascade.js NEW + frontend/css/cascade.css NEW)
 Global `KCascade = { open, close }`. Full-screen fixed overlay, z-index 690
-(BELOW kai-fab 720/kai-panel 740, ABOVE ksim 700? NO - use 690 so the sim
+(BELOW ksi-fab 720/ksi-panel 740, ABOVE ksim 700? NO - use 690 so the sim
 would cover it; cascade and sim never open together in practice). Own
 `<canvas>` filling the overlay + a DOM caption/HUD layer. Auto-runs a
 cinematic ~55 s sequence in phases, each skippable (SKIP ▸ advances a
 phase; ESC or CLOSE exits; REPLAY at the end restarts):
 1. TITLE (~6 s): the orbit-mark logo drawn LARGE on canvas (two ellipses
    rotate ±30°, satellite dot orbiting as a subtle animation), "KESSLER" +
-   "AI ORBITAL RISK" + one-line thesis caption.
+   "SI ORBITAL RISK" + one-line thesis caption.
 2. THE PROBLEM (~12 s): textured Earth (KEarthTexture.drawHemisphere,
    quality 1, slow spin via advancing gmstRad) + the live catalog as a dot
 field - fetch GET /fleet/positions ONCE at open (same payload the globe
@@ -1193,8 +1193,8 @@ field - fetch GET /fleet/positions ONCE at open (same payload the globe
    honesty label stays on screen the whole phase.
 4. THE THESIS (~12 s): terse card lines over the dimmed cascade: what the
    Kessler syndrome is; what the platform does (screens the catalog,
-   forecasts each event's final risk, AI watch officer).
-5. END: "KESSLER - AI ORBITAL RISK" + [EXPLORE KESSLER] (close) + [REPLAY].
+   forecasts each event's final risk, SI watch officer).
+5. END: "KESSLER - SI ORBITAL RISK" + [EXPLORE KESSLER] (close) + [REPLAY].
 Voice: SCRIPTED lines only (no Claude calls). Each caption beat may have a
 voice line - POST /assistant/tts {text} (existing endpoint, server-side
 disk cache), prefetch ALL lines at open in parallel, play via Audio, VOICE
@@ -1270,7 +1270,7 @@ index.html loads css/cascade.css + js/cascade.js.
   spoken (<= 450 chars, plain sentences for TTS)}. Insert into watchlog.
   Returns None (never raises) when no client/key; all Claude errors are
   caught and logged to stderr - a failed pass NEVER breaks the caller.
-  Effort: env KESSLER_AI_EFFORT or 'low'. Iteration cap 6.
+  Effort: env KESSLER_SI_EFFORT or 'low'. Iteration cap 6.
 - main.py scheduler hook: after each successful scheduled pipeline
   refresh (the v6 lifespan thread), call watch_pass in the same thread,
   guarded by env KESSLER_WATCH_MODE=1 (default OFF so tests/dev don't
@@ -1285,7 +1285,7 @@ index.html loads css/cascade.css + js/cascade.js.
   run-now with FakeClient via dependency injection or monkeypatch).
 
 ### B · Assistant drawer: push-to-talk + shift brief (js/assistant.js + css/assistant.css)
-- Mic button in .kai-input, LEFT of the textarea (btn class, ◉ MIC
+- Mic button in .ksi-input, LEFT of the textarea (btn class, ◉ MIC
   label or inline SVG mic glyph - token colors). Hidden entirely when
   webkitSpeechRecognition/SpeechRecognition is unavailable. Click
   toggles listening: lang en-US, interimResults true; interim text
@@ -1334,12 +1334,12 @@ index.html loads css/cascade.css + js/cascade.js.
 
 ### D · Dashboard surfaces (index.html + js/dashboard.js + css/pages/dashboard.css)
 - WATCH LOG panel in the right-hand .stack under CHANGES: panel__hd
-  'WATCH LOG' + meta 'AI SHIFT ENTRIES'; body lists up to 5 entries
+  'WATCH LOG' + meta 'SI SHIFT ENTRIES'; body lists up to 5 entries
   from GET /watchlog (created_at short UTC + summary_md through the
   page's existing safe renderer or textContent paragraphs - NO
   innerHTML of raw markdown; simple **bold**/bullet handling may be
   copied from assistant.js idiom). Empty state: 'NO WATCH ENTRIES -
-  THE AI LOGS EACH SCHEDULED SHIFT' (+ hidden entirely when /watchlog
+  THE SI LOGS EACH SCHEDULED SHIFT' (+ hidden entirely when /watchlog
   404s: pre-restart server). Refresh with the page's existing status
   poll cadence.
 - WHY THIS NUMBER: inside the conjunction row expansion (the CDM
@@ -1417,7 +1417,7 @@ index.html loads css/cascade.css + js/cascade.js.
   idempotent sqlite migration that removed the historical doubles (178 on
   the live DB). CDM counts, Pc trends, and msg_gap_last_h are trustworthy
   again.
-- Upstream AI errors are SANITIZED: raw Claude API bodies (request ids,
+- Upstream SI errors are SANITIZED: raw Claude API bodies (request ids,
   billing text) never reach the UI - service._status_error_detail maps to
   an operator line ('credits are exhausted' named; else HTTP code + 'see
   server log'). Tests assert the raw text does NOT leak.
@@ -1431,7 +1431,7 @@ index.html loads css/cascade.css + js/cascade.js.
   skips hidden/disabled stops; End seeks +W.
 - Sim honesty: readouts show MISS (CDM) beside the TLE-propagated MISS AT
   TCA; the 1σ label defers/dodges the MISS label; narration failure
-  captions auto-clear (8 s); footer clears the AI FAB.
+  captions auto-clear (8 s); footer clears the SI FAB.
 - Alerts renders 200 rows + LOAD MORE (calm 'SHOWING X OF Y' line);
   /reentry returns a true count and floors perigee at REENTRY_FLOOR_KM;
   object page conjunctions cap at 200 with conjunction_count.

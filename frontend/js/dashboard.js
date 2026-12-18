@@ -1985,7 +1985,7 @@
   function renderWatchlog(e) {
     if (!e) {
       els.watchlogMeta.textContent = '';
-      els.watchlogBody.innerHTML = '<p class="sheet-note">No log yet. The AI writes one after a data update.</p>';
+      els.watchlogBody.innerHTML = '<p class="sheet-note">No log yet. The SI writes one after a data update.</p>';
       return;
     }
     const c = e.check;
@@ -2159,7 +2159,7 @@
     })();
   }
 
-  /* Minimal cross-script surface consumed by js/assistant.js (Kessler AI).
+  /* Minimal cross-script surface consumed by js/assistant.js (Kessler SI).
      Keep this tiny - it is the only sanctioned coupling point:
        setTableFilter(risk, search) - drive the conjunction-table controls;
          null/undefined leaves a field unchanged, '' clears it, unknown risk

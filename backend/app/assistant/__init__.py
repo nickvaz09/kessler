@@ -1,4 +1,4 @@
-"""Kessler AI assistant package.
+"""Kessler SI assistant package.
 
 Server-side agentic tool loop against the Claude API:
 - prompt.py  - frozen system prompt (prompt-cache safe)

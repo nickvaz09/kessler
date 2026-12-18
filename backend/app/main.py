@@ -14,7 +14,7 @@ ever crashing the app. Lifespan shutdown sets the stop event; the loop exits
 at its next wake-up (the thread is daemonized, so exit never blocks on it).
 
 Watch Mode: with KESSLER_WATCH_MODE=1, each successful scheduled
-refresh is followed - same thread, same connection - by one AI change-of-
+refresh is followed - same thread, same connection - by one SI change-of-
 watch pass (assistant.service.watch_pass) that logs a shift entry to the
 watchlog table. Default OFF; never invoked at import or server start.
 """
@@ -40,7 +40,7 @@ _refresh_lock = threading.Lock()
 
 
 def _watch_pass_after_refresh(conn) -> None:
-    """Watch Mode: one AI change-of-watch log entry, gated on
+    """Watch Mode: one SI change-of-watch log entry, gated on
     KESSLER_WATCH_MODE=1 (default OFF - a pass burns real API tokens).
     Called only after a successful scheduled refresh, in the same thread -
     never at import, never at server start. watch_pass itself swallows
@@ -146,7 +146,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Kessler API", version="13.0",
-    description="Conjunction screening, ML risk scoring and the Kessler AI"
+    description="Conjunction screening, ML risk scoring and the Kessler SI"
                 " watch officer. Model provenance: /model/card.",
     lifespan=lifespan)
 

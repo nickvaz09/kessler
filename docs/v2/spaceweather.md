@@ -2,7 +2,7 @@
 
 Kessler treats space weather as one more input to collision risk, not as a
 separate page. Live NOAA conditions feed the same globe, the same screening
-results and the same AI as everything else.
+results and the same SI as everything else.
 
 ## Where it shows up
 
@@ -14,7 +14,7 @@ results and the same AI as everything else.
 | Overview sheet, *Space weather* | Details below. | `js/spaceweather.js` |
 | Close-approach table | A **Storm** tag on the pairs to recheck, and a sentence in each row's drawer. | `js/dashboard.js` |
 | Object page | What the storm does to *this* orbit: air density, altitude loss now vs a quiet day, and storm drift by tomorrow and in 3 days. | `js/object.js` |
-| Kessler AI | `get_space_weather`: the summary, the LEO density profile, flagged approaches, and one object's effects. | `assistant/tools.py` |
+| Kessler SI | `get_space_weather`: the summary, the LEO density profile, flagged approaches, and one object's effects. | `assistant/tools.py` |
 | Demo deck | A slide that illustrates a G3 storm with the lens's physics: the Sun, the wind bent around the shield, the aurora, the storm-heated air. Its footer shows NOAA's live Kp when the app serves the deck. | `deck.html`, `js/decksun.js` |
 
 The **Space weather** lens shows:

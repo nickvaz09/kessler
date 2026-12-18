@@ -1,4 +1,4 @@
-"""The fact-checker for AI watch logs: a correct log passes, every kind of wrong
+"""The fact-checker for SI watch logs: a correct log passes, every kind of wrong
 statement is caught, ordinary phrasing isn't, and the watch pass makes the model
 fix what it got wrong. Hermetic: temp DB, fake Claude client."""
 import json

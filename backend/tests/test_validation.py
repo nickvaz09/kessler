@@ -21,7 +21,7 @@ def test_every_report_is_served(tmp_path, monkeypatch):
     with TestClient(app) as client:
         body = client.get("/validation").json()
     assert set(body["reports"]) == set(validation.NAMES)
-    logs = body["reports"]["ai_logs"]
+    logs = body["reports"]["si_logs"]
     assert logs["audit"]["wrong"] == sum(logs["audit"]["causes"].values())
     planted = logs["planted_errors"]
     assert planted["planted"] == planted["caught"] + planted["marked"] + planted["missed"]
@@ -36,7 +36,7 @@ def test_every_report_is_served(tmp_path, monkeypatch):
 def test_a_missing_or_broken_report_is_left_out(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "VALIDATION_DIR", tmp_path)
     (tmp_path / "steering.json").write_text('{"measured_at": "2026-12-17T21:13:01Z"}')
-    (tmp_path / "ai_logs.json").write_text("{not json")
+    (tmp_path / "si_logs.json").write_text("{not json")
     (tmp_path / "approaches.json").write_text("[1]")
     assert validation.reports() == {"steering": {"measured_at": "2026-12-17T21:13:01Z"}}
 
@@ -57,15 +57,15 @@ def test_the_reports_hold_totals_only():
     ("total", "19", "20", True),
 ])
 def test_a_planted_error_has_to_mislead(kind, old, new, material):
-    import ai_logs
-    assert ai_logs.is_material(kind, old, new) is material
+    import si_logs
+    assert si_logs.is_material(kind, old, new) is material
 
 
 def test_a_changed_digit_is_always_a_change():
-    import ai_logs
+    import si_logs
     rng = random.Random(1)
     for text in ("139 m", "#5418", "two", "3.66e-4"):
-        assert ai_logs.change_digit(text, rng) not in (None, text)
+        assert si_logs.change_digit(text, rng) not in (None, text)
 
 
 def test_socrates_pairs_it_must_have_screened():

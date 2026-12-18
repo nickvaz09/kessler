@@ -1,4 +1,4 @@
-"""How accurate are the AI watch logs, and how good is the program that checks them?
+"""How accurate are the SI watch logs, and how good is the program that checks them?
 
 1. Audit. Every log written before the fact-check existed is checked now, against
    the data as it stood when the log was written. Each wrong statement is sorted
@@ -14,7 +14,7 @@
 
    The checker was improved on these same logs, so expect a little less on new ones.
 
-    .venv/bin/python scripts/validation/ai_logs.py [--store]
+    .venv/bin/python scripts/validation/si_logs.py [--store]
 
 --store keeps each audit beside its log, so the pages can show it.
 """
@@ -202,7 +202,7 @@ def main() -> None:
             by_kind[kind] = {"planted": sum(n.values()), "caught": n["caught"],
                              "marked": n["marked"], "missed": n["missed"]}
     total = Counter(p[2] for p in planted)
-    save("ai_logs", {
+    save("si_logs", {
         "audit": {
             "logs": len(logs), "from": logs[0]["created_at"], "to": logs[-1]["created_at"],
             "statements": len(claims), "wrong": len(wrong),

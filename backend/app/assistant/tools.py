@@ -1,4 +1,4 @@
-"""Kessler AI tool surface: hand-written Claude tool schemas + executor.
+"""Kessler SI tool surface: hand-written Claude tool schemas + executor.
 
 DATA tools reuse the SQL/shape helpers from the REST layer (api/conjunctions,
 api/objects, api/risk, api/status) so the assistant always sees the same
@@ -555,8 +555,8 @@ TOOLS = [
     {
         "name": "get_accuracy",
         "description": (
-            "How accurate Kessler was when it was tested: ai_logs (an audit of "
-            "every statement in the AI watch logs, and how many errors planted "
+            "How accurate Kessler was when it was tested: si_logs (an audit of "
+            "every statement in the SI watch logs, and how many errors planted "
             "on purpose the check caught), approaches (the approach rule on all "
             "stored history, on known space-station arrivals and on real cases), "
             "official_warnings (how many official U.S. collision warnings "
@@ -565,7 +565,7 @@ TOOLS = [
             "which is made with the commercial tool STK, on the same orbits) "
             "and steering (dead objects mistaken for ones that can steer). Call "
             "this when the user asks how accurate, reliable or trustworthy "
-            "Kessler or its AI is. Give the totals with the date measured, and "
+            "Kessler or its SI is. Give the totals with the date measured, and "
             "the misses along with the hits. VIGIL's own test results are on "
             "/model.html, not here."
         ),
@@ -583,7 +583,7 @@ TOOLS = [
             "Queue a browser navigation to a RELATIVE Kessler URL: '/' "
             "(dashboard, accepts ?sel=<norad>&risk=<level>&search=<text>; "
             "'/?view=spaceweather' opens its live space-weather view), "
-            "'/object.html?id=<norad>[&conj=<id>]', '/watch.html' (the AI "
+            "'/object.html?id=<norad>[&conj=<id>]', '/watch.html' (the SI "
             "watch logs with their checks, approach alerts, real cases and "
             "accuracy results), '/alerts.html', "
             "'/fleet.html' (the user's MY FLEET page), '/model.html' (the "

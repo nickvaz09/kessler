@@ -467,7 +467,7 @@ def _interp(x: float, xs, ys) -> float | None:
 
 
 def summary(data: dict | None = None) -> dict | None:
-    """The one-line view every page shows (header pill, Overview card, AI):
+    """The one-line view every page shows (header pill, Overview card, SI):
     storm level, the NOAA scales, the flare, the wind, and what the storm
     is doing to the air at two typical LEO altitudes. None when no data."""
     d = peek() if data is None else data

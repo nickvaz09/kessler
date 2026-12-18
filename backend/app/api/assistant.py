@@ -1,4 +1,4 @@
-"""Kessler AI endpoints.
+"""Kessler SI endpoints.
 
 POST /assistant/chat         - server-side Claude agentic loop (assistant.service)
 POST /assistant/chat/stream  - same loop as SSE: each event is one
@@ -100,11 +100,11 @@ def assistant_chat_stream(req: ChatRequest):
 # --- narration ----------------------------------------------------------------
 
 NARRATE_MAX_TOKENS = 2000
-NARRATE_DEFAULT_EFFORT = "medium"   # KESSLER_AI_EFFORT still overrides
+NARRATE_DEFAULT_EFFORT = "medium"   # KESSLER_SI_EFFORT still overrides
 NARRATE_WINDOW_S = 1200             # matches the simulator's default window
 NARRATE_CACHE_TTL_S = 600.0         # contract: 10-minute in-process cache
 
-MALFORMED_DETAIL = "Kessler AI returned malformed narration JSON"
+MALFORMED_DETAIL = "Kessler SI returned malformed narration JSON"
 
 # Structured-outputs schema (contract): {beats:[{t_rel_s: number, text:
 # string}]}. additionalProperties false + required everywhere; the 8-14 beat
@@ -172,7 +172,7 @@ def _parse_beats(response) -> list[dict]:
     detail - never a crash, never a cached failure."""
     if getattr(response, "stop_reason", None) == "refusal":
         raise HTTPException(
-            status_code=502, detail="Kessler AI declined to narrate this event."
+            status_code=502, detail="Kessler SI declined to narrate this event."
         )
     text = next(
         (block.text
@@ -235,8 +235,8 @@ def narrate(conjunction_id: int, client=None) -> dict:
 
     if client is None:
         client = service._default_client()
-    model = os.environ.get("KESSLER_AI_MODEL", service.DEFAULT_MODEL)
-    effort = os.environ.get("KESSLER_AI_EFFORT", NARRATE_DEFAULT_EFFORT)
+    model = service.setting("MODEL", service.DEFAULT_MODEL)
+    effort = service.setting("EFFORT", NARRATE_DEFAULT_EFFORT)
 
     request = {
         "model": model,

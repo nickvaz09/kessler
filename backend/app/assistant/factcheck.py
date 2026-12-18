@@ -1,7 +1,7 @@
-"""Fact-check for AI watch logs: every figure and status word against the database.
+"""Fact-check for SI watch logs: every figure and status word against the database.
 
 A language model writes the log, so the log can be wrong in ways that read
-perfectly well. This module is the other half of the job and contains no AI. It
+perfectly well. This module is the other half of the job and contains no SI. It
 finds the statements in the text with fixed patterns, looks each one up in
 Kessler's own tables, and says which ones hold:
 
@@ -23,7 +23,7 @@ wrong is marked as wrong on every page that shows the log.
 
 What this can't do: judge advice, tone or emphasis, or notice what the log left
 out. A number no check covers is counted and shown as unchecked, never as correct.
-scripts/validation/ai_logs.py measures how many planted errors it catches.
+scripts/validation/si_logs.py measures how many planted errors it catches.
 """
 import re
 from dataclasses import asdict, dataclass

@@ -1,4 +1,4 @@
-/* Kessler AI - command deck, loaded on every page.
+/* Kessler SI - command deck, loaded on every page.
    Launcher button (bottom-right) opens a FULL-HEIGHT right drawer (440px,
    max 92vw) that overlays content from the topbar's bottom edge to the
    viewport bottom - no layout reflow. The launcher hides while the drawer
@@ -317,7 +317,7 @@
   /* ==== node test harness hook (no DOM available) ========================== */
 
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    globalThis.__KAI_TEST__ = {
+    globalThis.__KSI_TEST__ = {
       createSseParser, migrateStore, sanitizeAction, sanitizeMessages,
       toolLabel, isNoKey, STORE_KEY, LEGACY_STORE_KEY,
     };
@@ -353,24 +353,24 @@
     catch (_) { /* storage blocked/full - chat still works in-memory */ }
   }
 
-  /* "Kessler AI isn't set up" - one user-facing sentence everywhere (the
+  /* "Kessler SI isn't set up" - one user-facing sentence everywhere (the
      simulator's Narrate/Voice read the same flag and wording). The flag is
      learned from the first no-key reply and shared through sessionStorage
      (NOKEY_KEY) so every page and the simulator agree; any successful reply
      clears it. Operator detail lives only in a tooltip. */
-  const NOKEY_KEY = 'kessler.ai.nokey';
-  const NOKEY_TEXT = 'Kessler AI isn’t set up on this server yet.';
+  const NOKEY_KEY = 'kessler.si.nokey';
+  const NOKEY_TEXT = 'Kessler SI isn’t set up on this server yet.';
   const NOKEY_OPS = 'For operators: set ANTHROPIC_API_KEY (or run `ant auth login`) on the server and restart Kessler.';
-  let aiNoKey = false;
-  try { aiNoKey = sessionStorage.getItem(NOKEY_KEY) === '1'; } catch (_) { /* blocked */ }
-  if (state.notice === 'no_key') aiNoKey = true;
+  let siNoKey = false;
+  try { siNoKey = sessionStorage.getItem(NOKEY_KEY) === '1'; } catch (_) { /* blocked */ }
+  if (state.notice === 'no_key') siNoKey = true;
   function setNoKey(on) {
-    aiNoKey = !!on;
+    siNoKey = !!on;
     try {
-      if (aiNoKey) sessionStorage.setItem(NOKEY_KEY, '1');
+      if (siNoKey) sessionStorage.setItem(NOKEY_KEY, '1');
       else sessionStorage.removeItem(NOKEY_KEY);
     } catch (_) { /* blocked - in-memory only */ }
-    document.dispatchEvent(new CustomEvent('kessler:ai-availability', { detail: { available: !aiNoKey } }));
+    document.dispatchEvent(new CustomEvent('kessler:si-availability', { detail: { available: !siNoKey } }));
   }
   /* no-key reply: show the setup card and mark the question it left open */
   function noteNoKey() {
@@ -381,7 +381,7 @@
   }
   function noteAnswered() {
     for (const m of state.messages) delete m.unanswered;
-    if (aiNoKey) setNoKey(false);
+    if (siNoKey) setNoKey(false);
   }
 
   let inflight = false;   /* non-streaming (fallback) request in flight */
@@ -439,11 +439,11 @@
       } else if (h) {
         flushPara();
         flushList();
-        out.push(`<div class="kai-h">${h[1]}</div>`);
+        out.push(`<div class="ksi-h">${h[1]}</div>`);
       } else if (/^---+$/.test(t)) {
         flushPara();
         flushList();
-        out.push('<hr class="kai-rule">');
+        out.push('<hr class="ksi-rule">');
       } else if (t === '') {
         flushPara();
         flushList();
@@ -460,7 +460,7 @@
   /* --- widget DOM ---------------------------------------------------------- */
 
   const MARK_SVG =
-    '<svg class="kai-mark" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<svg class="ksi-mark" viewBox="0 0 24 24" aria-hidden="true">' +
       '<g fill="none" stroke="currentColor" stroke-width="1.6">' +
         '<ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(30 12 12)"/>' +
         '<ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(-30 12 12)" opacity="0.55"/>' +
@@ -481,8 +481,8 @@
         `<animateMotion dur="${dur}s" repeatCount="indefinite" begin="${(-(3 - i) * step).toFixed(2)}s"` +
         ` path="${RING_PATH}"${kp}/></circle>`).join('');
   };
-  const ORBITER_SVG = REDUCE_MOTION ? MARK_SVG.replace('class="kai-mark"', 'class="kai-mark kai-orbiter"') :
-    '<svg class="kai-mark kai-orbiter" viewBox="0 0 24 24" aria-hidden="true">' +
+  const ORBITER_SVG = REDUCE_MOTION ? MARK_SVG.replace('class="ksi-mark"', 'class="ksi-mark ksi-orbiter"') :
+    '<svg class="ksi-mark ksi-orbiter" viewBox="0 0 24 24" aria-hidden="true">' +
       '<g fill="none" stroke="currentColor" stroke-width="1.3">' +
         '<ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(30 12 12)" opacity="0.5"/>' +
         '<ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(-30 12 12)" opacity="0.3"/>' +
@@ -494,7 +494,7 @@
       `<g transform="rotate(-30 12 12)">${comet(2.7, true, 0.08, 'ko-b')}</g>` +
     '</svg>';
   const thinkingHtml = (label) =>
-    `<div class="kai-thinking" role="status">${ORBITER_SVG}<span>${FMT.esc(label)}</span></div>`;
+    `<div class="ksi-thinking" role="status">${ORBITER_SVG}<span>${FMT.esc(label)}</span></div>`;
   const ICON_SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
   const ICON_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -504,45 +504,45 @@
   /* launcher: "Ask Kessler" pill (icon-only circle on phones) */
   const fab = document.createElement('button');
   fab.type = 'button';
-  fab.className = 'kai-fab';
-  fab.setAttribute('aria-label', 'Ask Kessler, the AI assistant');
+  fab.className = 'ksi-fab';
+  fab.setAttribute('aria-label', 'Ask Kessler, the SI assistant');
   fab.title = 'Ask Kessler (⌘K)';
-  fab.innerHTML = `${MARK_SVG}<span class="kai-fab__tag">Ask Kessler</span>`;
+  fab.innerHTML = `${MARK_SVG}<span class="ksi-fab__tag">Ask Kessler</span>`;
 
   const panel = document.createElement('section');
-  panel.className = 'kai-panel';
+  panel.className = 'ksi-panel';
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Ask Kessler assistant');
   panel.innerHTML =
-    '<div class="kai-resize" aria-hidden="true"></div>' +
-    '<div class="kai-hd">' +
-      `<span class="kai-avatar">${MARK_SVG}${ORBITER_SVG}</span>` +
-      '<div class="kai-hd__txt">' +
-        '<span class="kai-title">Ask Kessler</span>' +
-        '<span class="kai-meta">Ready</span>' +
+    '<div class="ksi-resize" aria-hidden="true"></div>' +
+    '<div class="ksi-hd">' +
+      `<span class="ksi-avatar">${MARK_SVG}${ORBITER_SVG}</span>` +
+      '<div class="ksi-hd__txt">' +
+        '<span class="ksi-title">Ask Kessler</span>' +
+        '<span class="ksi-meta">Ready</span>' +
       '</div>' +
-      `<button type="button" class="kai-hd-btn" data-act="clear" aria-label="New conversation" title="New conversation">${ICON_NEW}</button>` +
-      `<button type="button" class="kai-hd-btn" data-act="close" aria-label="Close assistant" title="Close (Esc)">${ICON_CLOSE}</button>` +
+      `<button type="button" class="ksi-hd-btn" data-act="clear" aria-label="New conversation" title="New conversation">${ICON_NEW}</button>` +
+      `<button type="button" class="ksi-hd-btn" data-act="close" aria-label="Close assistant" title="Close (Esc)">${ICON_CLOSE}</button>` +
     '</div>' +
-    '<div class="kai-log" role="log" aria-live="polite"></div>' +
-    '<div class="kai-input">' +
-      '<div class="kai-composer">' +
-        '<textarea class="kai-text" rows="1" placeholder="Ask Kessler anything" ' +
+    '<div class="ksi-log" role="log" aria-live="polite"></div>' +
+    '<div class="ksi-input">' +
+      '<div class="ksi-composer">' +
+        '<textarea class="ksi-text" rows="1" placeholder="Ask Kessler anything" ' +
           'aria-label="Message Kessler"></textarea>' +
-        `<button type="button" class="kai-mic" title="Push to talk" aria-pressed="false" aria-label="Push to talk">${ICON_MIC}</button>` +
-        `<button type="button" class="kai-send" aria-label="Send">${ICON_SEND}</button>` +
+        `<button type="button" class="ksi-mic" title="Push to talk" aria-pressed="false" aria-label="Push to talk">${ICON_MIC}</button>` +
+        `<button type="button" class="ksi-send" aria-label="Send">${ICON_SEND}</button>` +
       '</div>' +
-      '<div class="kai-foot">Kessler can make mistakes. Numbers come from the live database; maneuver figures are screening-grade.</div>' +
+      '<div class="ksi-foot">Kessler can make mistakes. Numbers come from the live database; maneuver figures are screening-grade.</div>' +
     '</div>';
   document.body.appendChild(fab);
   document.body.appendChild(panel);
 
-  const logEl = panel.querySelector('.kai-log');
-  const metaEl = panel.querySelector('.kai-meta');
-  const textEl = panel.querySelector('.kai-text');
-  const sendEl = panel.querySelector('.kai-send');
-  const micEl = panel.querySelector('.kai-mic');
+  const logEl = panel.querySelector('.ksi-log');
+  const metaEl = panel.querySelector('.ksi-meta');
+  const textEl = panel.querySelector('.ksi-text');
+  const sendEl = panel.querySelector('.ksi-send');
+  const micEl = panel.querySelector('.ksi-mic');
 
   /* push-to-talk requires a speech engine - the button vanishes without one */
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -563,9 +563,9 @@
      The launcher must never cover page controls pinned to the bottom edge
      (the Overview control dock and its time scrubber on phones). Any element
      matching DOCK_SEL that overlaps the launcher's resting spot lifts it to
-     sit just above the dock's top edge (--kai-fab-lift); body.has-dock marks
+     sit just above the dock's top edge (--ksi-fab-lift); body.has-dock marks
      pages that have one. The simulator hides the launcher entirely (css). */
-  const DOCK_SEL = '#stage-dock, .stage__dock, .ov-dock, [data-kai-dock]';
+  const DOCK_SEL = '#stage-dock, .stage__dock, .ov-dock, [data-ksi-dock]';
   let dockRaf = 0;
   function placeFab() {
     dockRaf = 0;
@@ -593,7 +593,7 @@
       else for (const r of pillHits) lift = Math.max(lift, vh - r.top + 10 - inset);
     }
     lift = Math.min(Math.max(0, Math.round(lift)), Math.round(vh * 0.7));
-    fab.style.setProperty('--kai-fab-lift', `${lift}px`);
+    fab.style.setProperty('--ksi-fab-lift', `${lift}px`);
     fab.classList.toggle('is-lifted', lift > 0);
     fab.classList.toggle('is-compact', compact);
   }
@@ -624,7 +624,7 @@
   } catch (_) { /* storage blocked - default width */ }
 
   {
-    const grip = panel.querySelector('.kai-resize');
+    const grip = panel.querySelector('.ksi-resize');
     let drag = null;   /* {startX, startW} while resizing */
     grip.addEventListener('pointerdown', (ev) => {
       drag = { startX: ev.clientX, startW: panel.getBoundingClientRect().width };
@@ -775,14 +775,14 @@
       if (!label) continue;
       /* re-open actions stay actionable from the transcript */
       if (a.type === 'open_simulator') {
-        chips.push(`<button type="button" class="kai-chip" data-sim="${FMT.esc(a.conjunction_id)}"` +
+        chips.push(`<button type="button" class="ksi-chip" data-sim="${FMT.esc(a.conjunction_id)}"` +
           `${a.apply_plan ? ' data-plan="1"' : ''}>${FMT.esc(label)}</button>`);
       } else {
-        chips.push(`<span class="kai-chip">${FMT.esc(label)}</span>`);
+        chips.push(`<span class="ksi-chip">${FMT.esc(label)}</span>`);
       }
     }
     if (safeRelUrl(reportUrl)) {
-      chips.push(`<a class="kai-chip kai-chip-link" href="${FMT.esc(reportUrl)}" ` +
+      chips.push(`<a class="ksi-chip ksi-chip-link" href="${FMT.esc(reportUrl)}" ` +
         'target="_blank" rel="noopener">Open report ↗</a>');
     }
     return chips.join('');
@@ -800,26 +800,26 @@
 
   function blankHtml() {
     const chips =
-      '<button type="button" class="kai-suggest" data-brief>' +
-        '<span class="kai-suggest__t">Brief me</span>' +
-        '<span class="kai-suggest__s">The latest watch-log entry, read aloud when voice is set up</span>' +
+      '<button type="button" class="ksi-suggest" data-brief>' +
+        '<span class="ksi-suggest__t">Brief me</span>' +
+        '<span class="ksi-suggest__s">The latest watch-log entry, read aloud when voice is set up</span>' +
       '</button>' +
       QUICK_ACTIONS.map(([label], i) =>
-        `<button type="button" class="kai-suggest" data-qa="${i}">` +
-        `<span class="kai-suggest__t">${label}</span></button>`
+        `<button type="button" class="ksi-suggest" data-qa="${i}">` +
+        `<span class="ksi-suggest__t">${label}</span></button>`
       ).join('');
-    return '<div class="kai-blank">' +
-      `<div class="kai-blank__mark">${MARK_SVG}</div>` +
-      '<div class="kai-blank__title">How can I help?</div>' +
-      '<div class="kai-blank__sub">Ask about close approaches, risk or your fleet. ' +
+    return '<div class="ksi-blank">' +
+      `<div class="ksi-blank__mark">${MARK_SVG}</div>` +
+      '<div class="ksi-blank__title">How can I help?</div>' +
+      '<div class="ksi-blank__sub">Ask about close approaches, risk or your fleet. ' +
         'I can open the simulator, filter the table and plan avoidance burns while we talk.</div>' +
-      `<div class="kai-qa">${chips}</div>` +
+      `<div class="ksi-qa">${chips}</div>` +
       '</div>';
   }
 
   function noticeHtml() {
-    return `<div class="kai-notice" title="${FMT.esc(NOKEY_OPS)}">` +
-      `<div class="kai-notice__title">${NOKEY_TEXT}</div>` +
+    return `<div class="ksi-notice" title="${FMT.esc(NOKEY_OPS)}">` +
+      `<div class="ksi-notice__title">${NOKEY_TEXT}</div>` +
       '<p>Everything else keeps working without it: alerts, the simulator and one-click avoidance plans.</p>' +
       '<button type="button" class="btn btn--xs" data-act="dismiss-notice">Got it</button>' +
       '</div>';
@@ -828,16 +828,16 @@
   function turnHtml(m) {
     if (m.role === 'user') {
       const un = m.unanswered
-        ? `<div class="kai-unanswered" title="${FMT.esc(NOKEY_OPS)}">Not answered: ${NOKEY_TEXT}</div>` : '';
-      return '<div class="kai-turn kai-turn--user">' +
-        `<div class="kai-body kai-body--user">${FMT.esc(m.content)}</div>${un}</div>`;
+        ? `<div class="ksi-unanswered" title="${FMT.esc(NOKEY_OPS)}">Not answered: ${NOKEY_TEXT}</div>` : '';
+      return '<div class="ksi-turn ksi-turn--user">' +
+        `<div class="ksi-body ksi-body--user">${FMT.esc(m.content)}</div>${un}</div>`;
     }
     const stopped = m.stopped
-      ? '<div class="kai-stopped">Stopped</div>' : '';
+      ? '<div class="ksi-stopped">Stopped</div>' : '';
     const chips = chipsHtml(m.actions, m.report_url);
-    const chipsRow = chips ? `<div class="kai-chips">${chips}</div>` : '';
-    return '<div class="kai-turn">' +
-      `<div class="kai-body">${renderMarkdown(m.content)}</div>${stopped}${chipsRow}</div>`;
+    const chipsRow = chips ? `<div class="ksi-chips">${chips}</div>` : '';
+    return '<div class="ksi-turn">' +
+      `<div class="ksi-body">${renderMarkdown(m.content)}</div>${stopped}${chipsRow}</div>`;
   }
 
   function updateMeta() {
@@ -848,10 +848,10 @@
     }
     metaEl.textContent = live ||
       ((inflight || briefBusy) ? 'Working…'
-        : (mic ? 'Listening…' : (aiNoKey ? 'Not set up' : 'Ready')));
-    metaEl.title = (!live && !inflight && !briefBusy && !mic && aiNoKey) ? NOKEY_OPS : '';
+        : (mic ? 'Listening…' : (siNoKey ? 'Not set up' : 'Ready')));
+    metaEl.title = (!live && !inflight && !briefBusy && !mic && siNoKey) ? NOKEY_OPS : '';
     panel.classList.toggle('is-busy', !!(stream || inflight || briefBusy));
-    panel.classList.toggle('is-nokey', aiNoKey);
+    panel.classList.toggle('is-nokey', siNoKey);
   }
 
   function updateSendButton() {
@@ -859,12 +859,12 @@
       sendEl.innerHTML = ICON_STOP;
       sendEl.setAttribute('aria-label', 'Stop');
       sendEl.disabled = false;
-      sendEl.classList.add('kai-send--stop');
+      sendEl.classList.add('ksi-send--stop');
     } else {
       sendEl.innerHTML = ICON_SEND;
       sendEl.setAttribute('aria-label', 'Send');
       sendEl.disabled = inflight || briefBusy;
-      sendEl.classList.remove('kai-send--stop');
+      sendEl.classList.remove('ksi-send--stop');
     }
     /* the mic goes quiet with SEND: dictation finishing mid-stream would be
        silently swallowed by send()'s busy guard, and the only visible button
@@ -884,29 +884,29 @@
     if (state.messages.length && idle && !state.notice && !state.pendingError &&
         last && last.role === 'user' && last.unanswered) html += blankHtml();
     if (stream) {
-      html += '<div class="kai-turn kai-turn--live">' +
+      html += '<div class="ksi-turn ksi-turn--live">' +
         thinkingHtml('Thinking') +
-        '<div class="kai-steps" hidden></div>' +
-        '<div class="kai-body kai-body--live"></div>' +
-        '<div class="kai-chips" hidden></div>' +
+        '<div class="ksi-steps" hidden></div>' +
+        '<div class="ksi-body ksi-body--live"></div>' +
+        '<div class="ksi-chips" hidden></div>' +
         '</div>';
     } else if (inflight) {
-      html += '<div class="kai-turn">' + thinkingHtml('Thinking') + '</div>';
+      html += '<div class="ksi-turn">' + thinkingHtml('Thinking') + '</div>';
     } else if (briefActivity) {
       /* SHIFT BRIEF demo path: the watch pass runs server-side (~a minute) */
-      html += '<div class="kai-turn">' + thinkingHtml(briefActivity) + '</div>';
+      html += '<div class="ksi-turn">' + thinkingHtml(briefActivity) + '</div>';
     } else if (state.pendingError) {
-      html += '<div class="kai-error">' +
+      html += '<div class="ksi-error">' +
         `<span>That didn’t go through: ${FMT.esc(state.pendingError)}</span>` +
-        '<button type="button" class="kai-error__retry">Try again</button></div>';
+        '<button type="button" class="ksi-error__retry">Try again</button></div>';
     }
     logEl.innerHTML = html;
     if (stream) {
-      const live = logEl.querySelector('.kai-turn--live');
+      const live = logEl.querySelector('.ksi-turn--live');
       stream.els = {
-        steps: live.querySelector('.kai-steps'),
-        body: live.querySelector('.kai-body'),
-        chips: live.querySelector('.kai-chips'),
+        steps: live.querySelector('.ksi-steps'),
+        body: live.querySelector('.ksi-body'),
+        chips: live.querySelector('.ksi-chips'),
       };
       updateLive(true);
     }
@@ -917,7 +917,7 @@
 
   /* Live-turn refresh during streaming: the same safe markdown as completed
      turns, re-rendered per delta (chat turns are small). The writing caret
-     and the empty-body THINKING shimmer are pure CSS on .kai-body--live. */
+     and the empty-body THINKING shimmer are pure CSS on .ksi-body--live. */
   function updateLive(force) {
     if (!stream || !stream.els) return;
     const nearBottom = force ||
@@ -925,8 +925,8 @@
     stream.els.body.innerHTML = renderMarkdown(stream.text);
     if (stream.steps.length) {
       stream.els.steps.innerHTML = stream.steps.map((s) =>
-        `<div class="kai-step${s.done ? ' kai-step--done' : ''}">` +
-        '<span class="kai-step__mark" aria-hidden="true"></span>' +
+        `<div class="ksi-step${s.done ? ' ksi-step--done' : ''}">` +
+        '<span class="ksi-step__mark" aria-hidden="true"></span>' +
         `${FMT.esc(s.label)}</div>`).join('');
       stream.els.steps.hidden = false;
     }
@@ -1481,27 +1481,27 @@
 
   function buildModal() {
     const root = document.createElement('div');
-    root.className = 'kai-modal';
+    root.className = 'ksi-modal';
     root.hidden = true;
     root.innerHTML =
-      '<div class="kai-modal__backdrop"></div>' +
-      '<section class="kai-modal__panel" role="dialog" aria-modal="true" ' +
+      '<div class="ksi-modal__backdrop"></div>' +
+      '<section class="ksi-modal__panel" role="dialog" aria-modal="true" ' +
         'aria-label="Trajectory display">' +
-        '<div class="kai-hd">' +
-          '<span class="kai-title">Trajectory</span>' +
-          '<button type="button" class="kai-hd-btn" data-act="close" ' +
+        '<div class="ksi-hd">' +
+          '<span class="ksi-title">Trajectory</span>' +
+          '<button type="button" class="ksi-hd-btn" data-act="close" ' +
             `aria-label="Close trajectory">${ICON_CLOSE}</button>` +
         '</div>' +
-        '<div class="kai-modal__bd"></div>' +
+        '<div class="ksi-modal__bd"></div>' +
       '</section>';
     document.body.appendChild(root);
     modal = {
       root,
-      title: root.querySelector('.kai-title'),
-      body: root.querySelector('.kai-modal__bd'),
+      title: root.querySelector('.ksi-title'),
+      body: root.querySelector('.ksi-modal__bd'),
     };
     root.querySelector('[data-act="close"]').addEventListener('click', closeModal);
-    root.querySelector('.kai-modal__backdrop').addEventListener('click', closeModal);
+    root.querySelector('.ksi-modal__backdrop').addEventListener('click', closeModal);
     /* ESC is handled by the unified document keydown handler (modal wins). */
   }
 
@@ -1544,19 +1544,19 @@
     if (closeBtn) closeBtn.focus();   /* aria-modal dialogs must take focus */
     modal.title.textContent = `Trajectory · ${n}`;
     if (typeof OrbitPlot === 'undefined' || typeof drawGroundTrack === 'undefined') {
-      modal.body.innerHTML = '<div class="kai-modal-loading">' +
+      modal.body.innerHTML = '<div class="ksi-modal-loading">' +
         'The trajectory display is unavailable on this page.</div>';
       return;
     }
     modal.body.innerHTML =
-      '<div class="kai-modal-loading">Loading the trajectory…</div>';
+      '<div class="ksi-modal-loading">Loading the trajectory…</div>';
 
     let obj;
     try {
       obj = await API.object(n);
     } catch (err) {
       if (token !== modalToken) return;
-      modal.body.innerHTML = '<div class="kai-modal-loading">The trajectory could not be loaded (' +
+      modal.body.innerHTML = '<div class="ksi-modal-loading">The trajectory could not be loaded (' +
         `${FMT.esc((err && err.message) || 'fetch failed')}).</div>`;
       return;
     }
@@ -1585,7 +1585,7 @@
 
     const hasTrack = !!(track && Array.isArray(track.samples) && track.samples.length > 1);
     const legend = partner
-      ? '<div class="chart-legend kai-legend">' +
+      ? '<div class="chart-legend ksi-legend">' +
         `<span class="key" style="--key-color: var(--k-data-1)">${FMT.esc(name)}</span>` +
         `<span class="key" style="--key-color: var(--k-data-2)">${FMT.esc(partnerName)}</span>` +
         '</div>'
@@ -1596,26 +1596,26 @@
       const sp = track.subpoint;
       const latTxt = `${Math.abs(sp.lat_deg).toFixed(1)}°${sp.lat_deg < 0 ? 'S' : 'N'}`;
       const lonTxt = `${Math.abs(sp.lon_deg).toFixed(1)}°${sp.lon_deg < 0 ? 'W' : 'E'}`;
-      meta = `<div class="kai-modal-meta">Below the satellite: ${FMT.esc(latTxt)} ${FMT.esc(lonTxt)}` +
+      meta = `<div class="ksi-modal-meta">Below the satellite: ${FMT.esc(latTxt)} ${FMT.esc(lonTxt)}` +
         ` · altitude ${FMT.esc(FMT.km(sp.alt_km))} · as of ${FMT.esc(FMT.utc(track.epoch))}</div>`;
     }
 
     modal.body.innerHTML =
-      '<div class="kai-sec">Orbit <span>Earth-centered frame · drag to rotate</span></div>' +
-      '<canvas class="kai-orbit-canvas"></canvas>' +
+      '<div class="ksi-sec">Orbit <span>Earth-centered frame · drag to rotate</span></div>' +
+      '<canvas class="ksi-orbit-canvas"></canvas>' +
       legend +
-      '<div class="kai-sec">Ground track <span>one orbit</span></div>' +
+      '<div class="ksi-sec">Ground track <span>one orbit</span></div>' +
       (hasTrack
-        ? `<canvas class="kai-track-canvas"></canvas>${meta}`
+        ? `<canvas class="ksi-track-canvas"></canvas>${meta}`
         : '<div class="empty">No ground track: propagation failed for this object.</div>');
 
     /* modal is visible and laid out - both modules read CSS size * DPR now */
-    OrbitPlot.draw(modal.body.querySelector('.kai-orbit-canvas'), {
+    OrbitPlot.draw(modal.body.querySelector('.ksi-orbit-canvas'), {
       primary: partner ? OrbitPlot.of(obj) : OrbitPlot.of(obj, Date.now()),
       secondary: partner ? OrbitPlot.of(partner) : null,
     });
     if (hasTrack) {
-      drawGroundTrack(modal.body.querySelector('.kai-track-canvas'), track, {
+      drawGroundTrack(modal.body.querySelector('.ksi-track-canvas'), track, {
         coastlines: coastlines || undefined,
         label: obj.name,
       });
@@ -1676,7 +1676,7 @@
     }
   });
   logEl.addEventListener('click', (ev) => {
-    if (ev.target.closest('.kai-error__retry')) { send(null); return; } /* retry */
+    if (ev.target.closest('.ksi-error__retry')) { send(null); return; } /* retry */
     if (ev.target.closest('[data-act="dismiss-notice"]')) {
       state.notice = null;
       save();

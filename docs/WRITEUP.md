@@ -2,7 +2,7 @@
 
 Kessler is a watch officer for satellites. It reads the public orbit data, finds the
 close approaches that matter, says who can do something about each one, notices when a
-satellite moves in beside another one, and has an AI write the log. Then it checks
+satellite moves in beside another one, and has an SI write the log. Then it checks
 that log against its own database before anyone reads it.
 
 This document explains how each part works, what went wrong along the way, and how
@@ -41,14 +41,14 @@ CelesTrak · Space-Track (orbits, register, messages)   ESA Kelvins data (traini
         │                                                   burns · who steers · approach
         └──────────────► SQLite or Postgres ◄──────────────────┘
                               │
-        api/ (47 routes)   assistant/ (Kessler AI · watch log · the check)
+        api/ (47 routes)   assistant/ (Kessler SI · watch log · the check)
                               │
    Overview · Watch · Alerts · Fleet · Time Machine · Model · About · Object
    · Protect a satellite · Ops wall
 ```
 
 About 17,700 lines of application code, 5,000 lines of research code, 35 JavaScript
-modules, and 778 tests that run offline on temporary databases. `docs/CONTRACTS.md`
+modules, and 779 tests that run offline on temporary databases. `docs/CONTRACTS.md`
 holds the exact shape of every interface, written before the code that implements it.
 
 ## Real data and example data
@@ -204,7 +204,7 @@ answer, published as a preprint
 
 The Model page says all three, the bad news included.
 
-## Kessler AI and the watch log
+## Kessler SI and the watch log
 
 **The assistant.** A tool loop on Claude with 29 tools. Data tools read the live
 database. Interface tools move the app: open a page, select an object on the globe,
@@ -219,7 +219,7 @@ someone can act on, then what changed. Times are written as "17 Dec 20:12 UTC" a
 chances as "1 in 4,300".
 
 **The check.** A language model can be wrong in ways that read perfectly well. So
-`backend/app/assistant/factcheck.py`, which has no AI in it, goes through the text:
+`backend/app/assistant/factcheck.py`, which has no SI in it, goes through the text:
 
 1. Fixed patterns find each statement: an event, a time, a miss distance, a chance, a
    count, a satellite's status, an orbit change, an approach.
@@ -232,7 +232,7 @@ chances as "1 in 4,300".
 The check can't judge advice or notice what a log left out. A number it has no rule
 for is counted as unchecked, never as correct.
 
-**How often was the AI right?** Kessler had written 293 logs between August and
+**How often was the SI right?** Kessler had written 293 logs between August and
 October 2026, before the check existed. All were audited against the data of the
 time: **20,458 statements, 113 wrong (0.55%)**, and 2,217 more numbers with no record
 to compare with.
@@ -263,8 +263,8 @@ as good news.
 
 ## Engineering practice
 
-- **Tests.** 778, all offline: stored orbit files, temporary databases, no network.
-  The AI is tested with a scripted stand-in. CI also runs the SQL against a real
+- **Tests.** 779, all offline: stored orbit files, temporary databases, no network.
+  The SI is tested with a scripted stand-in. CI also runs the SQL against a real
   Postgres server and syntax-checks every JavaScript file.
 - **Being a good guest.** Space-Track allows one full download an hour. The time of
   the last one is kept in the database, so a second server or a script can't go over
@@ -304,7 +304,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Settings: `SPACETRACK_IDENTITY` and `SPACETRACK_PASSWORD` (the full catalog and the
-official messages, with `KESSLER_FULL_CATALOG=1`), `ANTHROPIC_API_KEY` (Kessler AI and
+official messages, with `KESSLER_FULL_CATALOG=1`), `ANTHROPIC_API_KEY` (Kessler SI and
 the watch log), `ELEVENLABS_API_KEY` (voice), `KESSLER_REFRESH_INTERVAL_H` (refresh on
 a schedule), `KESSLER_WATCH_MODE=1` (a checked log after each refresh). To train the
 model, put ESA's data (Zenodo 4463683) in `data/kelvins/` and run

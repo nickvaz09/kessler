@@ -7,7 +7,7 @@
   <script>document.documentElement.classList.add('ab-js');</script>
   <meta name="theme-color" content="#000000">
   <title>Kessler · About</title>
-  <meta name="description" content="Kessler watches the sky for teams without a control room. It finds close passes and satellites that move in next to others, and it checks every number its AI writes.">
+  <meta name="description" content="Kessler watches the sky for teams without a control room. It finds close passes and satellites that move in next to others, and it checks every number its SI writes.">
   <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none"><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(30 12 12)" stroke="%239aa8b8" stroke-width="1.4"/><ellipse cx="12" cy="12" rx="9" ry="3.4" transform="rotate(-30 12 12)" stroke="%235c6875" stroke-width="1.4"/></g><circle cx="12" cy="12" r="1.3" fill="%239aa8b8"/><circle cx="19.2" cy="13.8" r="0.95" fill="%23dbe2ea"/></svg>'>
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/watchkit.css">
@@ -42,7 +42,7 @@
     <div class="ab-hero__copy">
       <h1 class="ab-hero__title" id="hero-title">Mission control<br>for everyone else.</h1>
       <p class="ab-hero__lede">Kessler finds the passes that are too close, and the satellites that quietly move in next to someone else’s.
-        An AI writes up what matters. Then a program checks every number it wrote.</p>
+        An SI writes up what matters. Then a program checks every number it wrote.</p>
       <div class="ab-hero__cta">
         <a class="btn btn--primary btn--lg" href="/start.html">Protect a satellite</a>
         <a class="btn btn--ghost btn--lg" href="/">See the live overview <span aria-hidden="true">›</span></a>
@@ -133,7 +133,7 @@
           </div>
           <span class="ab-flow__n">4</span>
           <h3>Write</h3>
-          <p>An AI reads the results and writes a short log: what moved, who can act, and what can wait.</p>
+          <p>An SI reads the results and writes a short log: what moved, who can act, and what can wait.</p>
         </li>
         <li class="ab-flow__step ab-reveal" style="--d:320ms">
           <div class="ab-flow__vis">
@@ -141,7 +141,7 @@
           </div>
           <span class="ab-flow__n">5</span>
           <h3>Check</h3>
-          <p>A program looks up each statement in the database. Mistakes go back to the AI. What nobody can check is marked.</p>
+          <p>A program looks up each statement in the database. Mistakes go back to the SI. What nobody can check is marked.</p>
         </li>
       </ol>
     </div>
@@ -150,8 +150,8 @@
   <!-- The checked log (live: the latest one on this server) ---------------------- -->
   <section class="ab-sec" id="checked" aria-labelledby="ck-title">
     <div class="ab-inner">
-      <h2 class="ab-title ab-reveal" id="ck-title">An AI that gets checked.</h2>
-      <p class="ab-lede ab-reveal">AI can sound sure and be wrong. So Kessler looks up every number, name and time before a log is saved. Select anything underlined to see the record behind it.</p>
+      <h2 class="ab-title ab-reveal" id="ck-title">An SI that gets checked.</h2>
+      <p class="ab-lede ab-reveal">SI can sound sure and be wrong. So Kessler looks up every number, name and time before a log is saved. Select anything underlined to see the record behind it.</p>
       <div class="ab-log ab-reveal" id="log" hidden>
         <div class="ab-log__hd"><span>Latest log</span><span id="log-badge"></span><span class="ab-log__when" id="log-when"></span></div>
         <div class="log" id="log-body"></div>
@@ -176,23 +176,23 @@
     </div>
   </section>
 
-  <!-- Kessler AI --------------------------------------------------------------- -->
-  <section class="ab-sec ab-ai" aria-labelledby="ai-title">
+  <!-- Kessler SI --------------------------------------------------------------- -->
+  <section class="ab-sec ab-si" aria-labelledby="si-title">
     <div class="ab-inner">
-      <h2 class="ab-title ab-reveal" id="ai-title">Ask a question.<br><span class="ab-title__dim">It finds the answer for you.</span></h2>
-      <div class="ab-ai__grid">
-        <div class="ab-ai__point ab-reveal" style="--d:0ms">
-          <div class="ab-ai__big tnum" id="ai-tools">29</div>
+      <h2 class="ab-title ab-reveal" id="si-title">Ask a question.<br><span class="ab-title__dim">It finds the answer for you.</span></h2>
+      <div class="ab-si__grid">
+        <div class="ab-si__point ab-reveal" style="--d:0ms">
+          <div class="ab-si__big tnum" id="si-tools">29</div>
           <h3>tools</h3>
           <p>It can search the catalog, explain a risk score, plan a maneuver and write a printable report.</p>
         </div>
-        <div class="ab-ai__point ab-reveal" style="--d:90ms">
-          <div class="ab-ai__icon" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 10v6l4 3"/></svg></div>
+        <div class="ab-si__point ab-reveal" style="--d:90ms">
+          <div class="ab-si__icon" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 10v6l4 3"/></svg></div>
           <h3>Answers from live data</h3>
           <p>It looks things up on this server instead of answering from memory, and says which model made each prediction.</p>
         </div>
-        <div class="ab-ai__point ab-reveal" style="--d:180ms">
-          <div class="ab-ai__icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="16" rx="3"/><path d="M13 27h6M16 23v4"/><path d="M12 15l3 3 5-6"/></svg></div>
+        <div class="ab-si__point ab-reveal" style="--d:180ms">
+          <div class="ab-si__icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="16" rx="3"/><path d="M13 27h6M16 23v4"/><path d="M12 15l3 3 5-6"/></svg></div>
           <h3>Shows you, too</h3>
           <p>It can open the simulator, find objects on the globe, filter the tables and fill in forms while you watch.</p>
         </div>
@@ -280,7 +280,7 @@
       </ul>
     </div>
     <div>
-      <h4>Kessler AI</h4>
+      <h4>Kessler SI</h4>
       <p>The in-app assistant runs on Anthropic’s Claude API.</p>
     </div>
   </div>

@@ -1,4 +1,4 @@
-"""Standalone HTML report renderer for the Kessler AI create_report tool.
+"""Standalone HTML report renderer for the Kessler SI create_report tool.
 
 Reports combine real database tables for the subject (queried through the
 same helpers the REST layer uses) with model-authored narrative sections.
@@ -367,15 +367,15 @@ def _render_page(title: str, subject_label: str, data_html: str,
 <body>
 <button class="print-btn" type="button" onclick="window.print()">PRINT / SAVE AS PDF</button>
 <header>
-  <div class="brand">KESSLER · AI ORBITAL RISK · REPORT</div>
+  <div class="brand">KESSLER · SI ORBITAL RISK · REPORT</div>
   <h1>{_e(title)}</h1>
   <div class="meta">{_e(subject_label)} · GENERATED {generated}</div>
 </header>
 {data_html}
 {"".join(narrative)}
-<footer class="meta">KESSLER · AI ORBITAL RISK · DATA TABLES RENDERED
+<footer class="meta">KESSLER · SI ORBITAL RISK · DATA TABLES RENDERED
 SERVER-SIDE FROM THE LIVE DATABASE · NARRATIVE SECTIONS AUTHORED BY
-KESSLER AI</footer>
+KESSLER SI</footer>
 </body>
 </html>
 """

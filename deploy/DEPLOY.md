@@ -41,5 +41,5 @@ against a real Postgres 16 service through the dialect adapter.
   else is regenerable from the public sources.
 - Space-Track etiquette: keep refresh intervals >= 1 h; the pipeline issues a
   bounded number of queries per run.
-- The Kessler AI endpoint spends Anthropic API tokens per request; scope the
+- The Kessler SI endpoint spends Anthropic API tokens per request; scope the
   key and monitor usage if the deployment is shared.

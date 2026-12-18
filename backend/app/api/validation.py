@@ -2,7 +2,7 @@
 
 Serves reports/validation/<name>.json, written by scripts/validation/<name>.py:
 
-    ai_logs            audit of the AI watch logs, and planted errors
+    si_logs            audit of the SI watch logs, and planted errors
     approaches         the approach rule on all stored history, on known
                        space-station arrivals, and on the archived cases
     official_warnings  Kessler's screening next to official U.S. warnings
@@ -19,7 +19,7 @@ from backend.app import config
 
 router = APIRouter()
 
-NAMES = ("ai_logs", "approaches", "official_warnings", "socrates", "steering")
+NAMES = ("si_logs", "approaches", "official_warnings", "socrates", "steering")
 
 
 def reports() -> dict[str, dict]:

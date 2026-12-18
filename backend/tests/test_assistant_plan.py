@@ -1,4 +1,4 @@
-"""Kessler AI - plan_avoidance tool and open_simulator apply_plan.
+"""Kessler SI - plan_avoidance tool and open_simulator apply_plan.
 
 FakeClient pattern from test_assistant (no network, no API key). The
 end-to-end check runs the real planner through ToolRuntime on the

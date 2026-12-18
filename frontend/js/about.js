@@ -13,7 +13,7 @@
      replayed by the live rule; the chart is watchkit.js.
    - The checked log: the latest entry of GET /watchlog with its marks, and
      the audit totals of GET /validation.
-   - Kessler AI: the tool count comes from GET /assistant/tools.
+   - Kessler SI: the tool count comes from GET /assistant/tools.
    - Scroll reveals via IntersectionObserver; prefers-reduced-motion shows
      everything at once and draws a still globe. */
 'use strict';
@@ -257,7 +257,7 @@
 
   async function loadProof() {
     const res = await fetch('/validation', { headers: { Accept: 'application/json' } });
-    const logs = res.ok ? (await res.json()).reports.ai_logs : null;
+    const logs = res.ok ? (await res.json()).reports.si_logs : null;
     if (!logs) return;
     const a = logs.audit;
     const p = logs.planted_errors;
@@ -270,11 +270,11 @@
     $('proof').hidden = false;
   }
 
-  /* --- Kessler AI tools ---------------------------------------------------------------- */
+  /* --- Kessler SI tools ---------------------------------------------------------------- */
 
   function loadToolCount() {
     fetch('/assistant/tools').then((r) => (r.ok ? r.json() : null)).then((cat) => {
-      if (cat && cat.count) $('ai-tools').textContent = String(cat.count);
+      if (cat && cat.count) $('si-tools').textContent = String(cat.count);
     }).catch(() => { /* keep the number in the page */ });
   }
 

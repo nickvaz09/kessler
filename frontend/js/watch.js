@@ -1,5 +1,5 @@
 /* Kessler - the Watch page.
-   - Latest log: the AI's change-of-watch entry with every checked statement
+   - Latest log: the SI's change-of-watch entry with every checked statement
      marked (watchkit.js), the check's result, and what was fixed first.
    - Approach watch: open alerts with their distance chart.
    - Cases: real approaches replayed by the live rule, with a play button.
@@ -70,7 +70,7 @@
     const e = entries[0];
     const box = $('log-body');
     if (!e) {
-      box.innerHTML = '<div class="empty"><strong>No logs yet</strong>The AI writes one after a data update when the watch is switched on.</div>';
+      box.innerHTML = '<div class="empty"><strong>No logs yet</strong>The SI writes one after a data update when the watch is switched on.</div>';
       $('check-body').innerHTML = '<p class="dim">Nothing to check yet.</p>';
       $('log-badge').innerHTML = '';
       $('log-meta').textContent = '';
@@ -165,7 +165,7 @@
     } catch (err) {
       $('error-banner').textContent = err.status === 429
         ? 'The latest log is less than 30 minutes old, so Kessler is keeping that one.'
-        : 'The AI couldn’t write a log right now. The rest of the page is up to date.';
+        : 'The SI couldn’t write a log right now. The rest of the page is up to date.';
       $('error-banner').title = err.message;
       $('error-banner').hidden = false;
     } finally {

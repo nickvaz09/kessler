@@ -218,17 +218,17 @@
 .vg-note { margin-top: 26px; font-size: 13px; line-height: 1.55; color: var(--k-text-3); }
 .vg-empty { font-size: 15px; line-height: 1.5; color: var(--k-text-2); }
 
-/* --- Kessler AI ------------------------------------------------------------------- */
+/* --- Kessler SI ------------------------------------------------------------------- */
 
-.ab-ai__grid {
+.ab-si__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(20px, 3vw, 44px);
   margin-top: 56px;
 }
-.ab-ai__point h3 { margin-top: 12px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-.ab-ai__point p { margin-top: 8px; font-size: 15.5px; line-height: 1.55; color: var(--k-text-2); max-width: 26em; }
-.ab-ai__big {
+.ab-si__point h3 { margin-top: 12px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.ab-si__point p { margin-top: 8px; font-size: 15.5px; line-height: 1.55; color: var(--k-text-2); max-width: 26em; }
+.ab-si__big {
   font-size: 64px;
   font-weight: 700;
   letter-spacing: -0.05em;
@@ -236,9 +236,9 @@
   color: var(--k-accent);
   height: 64px;
 }
-.ab-ai__point:first-child h3 { margin-top: 6px; }
-.ab-ai__icon { height: 64px; display: flex; align-items: flex-end; }
-.ab-ai__icon svg { width: 46px; height: 46px; fill: none; stroke: var(--k-accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ab-si__point:first-child h3 { margin-top: 6px; }
+.ab-si__icon { height: 64px; display: flex; align-items: flex-end; }
+.ab-si__icon svg { width: 46px; height: 46px; fill: none; stroke: var(--k-accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* --- Time Machine teaser --------------------------------------------------------- */
 
@@ -329,8 +329,8 @@
 @media (max-width: 860px) {
   .ab-split { grid-template-columns: 1fr; }
   .ab-tm { grid-template-columns: 1fr; }
-  .ab-ai__grid, .ab-who, .ab-proof { grid-template-columns: 1fr; }
-  .ab-ai__big, .ab-ai__icon { height: auto; }
+  .ab-si__grid, .ab-who, .ab-proof { grid-template-columns: 1fr; }
+  .ab-si__big, .ab-si__icon { height: auto; }
   .ab-foot__grid { grid-template-columns: 1fr 1fr; }
   .ab-foot__grid > :first-child { grid-column: 1 / -1; }
 }

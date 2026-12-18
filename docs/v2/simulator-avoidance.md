@@ -92,10 +92,10 @@ extrapolation, more time for fresh tracking).
   `window.KSIM_PENDING = {conjunctionId, applyPlan?}`; it opens as soon as the
   simulator loads. While open, `body.ksim-open` is set (the assistant
   launcher hides).
-- Narrate/Voice need Kessler AI: a `503` from `/assistant/narrate` (or the
-  assistant's shared `sessionStorage['kessler.ai.nokey'] = '1'`) disables both
-  with the tooltip "Needs Kessler AI to be set up". User-facing no-key copy is
-  one sentence everywhere: "Kessler AI isn't set up on this server yet."
+- Narrate/Voice need Kessler SI: a `503` from `/assistant/narrate` (or the
+  assistant's shared `sessionStorage['kessler.si.nokey'] = '1'`) disables both
+  with the tooltip "Needs Kessler SI to be set up". User-facing no-key copy is
+  one sentence everywhere: "Kessler SI isn't set up on this server yet."
 
 ## Geometry check on the ephemeris (QA A2)
 

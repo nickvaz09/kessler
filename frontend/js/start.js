@@ -13,7 +13,7 @@
         element set is too old to trust; the close approaches in human
         numbers; links to the simulator (/?sim= when the same pair and TCA
         exist as a catalog event, else /?sel= on the globe) and the fleet;
-        "Brief me" asks Kessler AI (POST /assistant/chat) with a graceful
+        "Brief me" asks Kessler SI (POST /assistant/chat) with a graceful
         card when the server has no API key (503).
 
    js/api.js is a frozen shared client, so the POST helpers live here and
@@ -1001,7 +1001,7 @@
     }
   });
 
-  /* --- Kessler AI brief ------------------------------------------------------- */
+  /* --- Kessler SI brief ------------------------------------------------------- */
 
   function inlineMd(escaped) {
     const codes = [];
@@ -1083,7 +1083,7 @@
     slot.innerHTML =
       '<section class="st-brief" aria-live="polite" aria-busy="true">' +
         `<div class="st-brief__hd"><span class="st-brief__mark">${ICON.mark}</span>` +
-        '<span class="st-brief__title">Kessler AI brief</span><span class="st-brief__meta">Reading your screen…</span></div>' +
+        '<span class="st-brief__title">Kessler SI brief</span><span class="st-brief__meta">Reading your screen…</span></div>' +
         '<div class="st-brief__lines"><div class="skeleton" style="width:92%"></div><div class="skeleton" style="width:84%"></div>' +
         '<div class="skeleton" style="width:88%"></div><div class="skeleton" style="width:56%"></div></div>' +
       '</section>';
@@ -1098,7 +1098,7 @@
       });
       const body = document.createElement('div');
       body.className = 'st-brief__body';
-      body.innerHTML = renderMarkdown(String(res.reply || '').trim() || 'Kessler AI returned an empty answer.');
+      body.innerHTML = renderMarkdown(String(res.reply || '').trim() || 'Kessler SI returned an empty answer.');
       card.querySelector('.st-brief__lines').replaceWith(body);
       meta.textContent = res.model ? `Written by ${res.model} from the numbers above` : 'Written from the numbers above';
       if (res.report_url && /^\/(?!\/)/.test(res.report_url)) {
@@ -1113,12 +1113,12 @@
       if (err.status === 503) {
         meta.textContent = 'Not configured';
         off.innerHTML =
-          '<p><strong>Kessler AI isn’t switched on for this server.</strong> It needs an Anthropic API key in the server environment ' +
+          '<p><strong>Kessler SI isn’t switched on for this server.</strong> It needs an Anthropic API key in the server environment ' +
           '(<code>ANTHROPIC_API_KEY</code>), then a restart.</p>' +
           '<p style="margin-top:8px">Everything above (the screen, the numbers and the verdict) comes straight from Kessler and works without it.</p>';
       } else {
         meta.textContent = 'Unavailable';
-        off.innerHTML = `<p><strong>Kessler AI couldn’t answer just now.</strong> ${esc(err.status ? `${err.status}: ${err.detail}` : 'The server did not answer.')}</p>` +
+        off.innerHTML = `<p><strong>Kessler SI couldn’t answer just now.</strong> ${esc(err.status ? `${err.status}: ${err.detail}` : 'The server did not answer.')}</p>` +
           '<p style="margin-top:10px"><button class="btn btn--xs" type="button" data-act="retry">Try again</button></p>';
         off.querySelector('[data-act="retry"]').addEventListener('click', () => { briefing = false; brief(); });
       }

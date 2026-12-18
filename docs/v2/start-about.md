@@ -71,7 +71,7 @@ level (`PC_ELEVATED`).
 - VIGIL numbers come from `/model/card`, with the caveat that they were measured
   on our own held-out split of the Kelvins training data. The heuristic fallback
   is stated plainly.
-- The Kessler AI tool list is a constant that mirrors
+- The Kessler SI tool list is a constant that mirrors
   `backend/app/assistant/tools.py` (25). **Update it if TOOLS changes.**
 - The Time Machine teaser links to `/replay.html`.
   Honest-by-design rules, audience, credits.

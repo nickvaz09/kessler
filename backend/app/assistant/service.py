@@ -1,4 +1,4 @@
-"""Kessler AI chat service: the server-side agentic tool loop.
+"""Kessler SI chat service: the server-side agentic tool loop.
 
 chat(messages, context, client=None) drives the Claude API until end_turn
 (or refusal / iteration cap) and returns {reply, actions, report_url, model}.
@@ -33,15 +33,23 @@ from backend.app.assistant import factcheck, prompt, tools
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "high"
+
+
+def setting(name: str, default: str) -> str:
+    """KESSLER_SI_<name> from the environment, else the default. The spelling
+    from before the rename (KESSLER_AI_<name>) still works, so an older
+    settings file keeps its effect."""
+    return (os.environ.get(f"KESSLER_SI_{name}")
+            or os.environ.get(f"KESSLER_AI_{name}") or default)
 MAX_TOKENS = 16000
 MAX_ITERATIONS = 12
 
 AUTH_DETAIL = (
-    "Kessler AI needs an Anthropic API key: set ANTHROPIC_API_KEY "
+    "Kessler SI needs an Anthropic API key: set ANTHROPIC_API_KEY "
     "(or `ant auth login`) and restart."
 )
 CAP_NOTE = (
-    "[Kessler AI: stopped at the tool-iteration cap (12) — the answer above "
+    "[Kessler SI: stopped at the tool-iteration cap (12) — the answer above "
     "may be partial.]"
 )
 REFUSAL_REPLY = "Sorry — I can't help with that request."
@@ -161,10 +169,10 @@ def _status_error_detail(exc) -> str:
     raw upstream JSON body (request ids, billing text) - that belongs in the
     server log, never in the UI. The one case worth naming is exhausted
     credits, because the operator can act on it."""
-    print(f"[kessler-ai] Claude API error: {exc}", file=sys.stderr)
+    print(f"[kessler-si] Claude API error: {exc}", file=sys.stderr)
     if "credit balance is too low" in str(exc.message):
         return ("Claude API credits are exhausted — add credits to the "
-                "Anthropic account to restore Kessler AI.")
+                "Anthropic account to restore Kessler SI.")
     return f"Claude API error (HTTP {exc.status_code}) — details in the server log."
 
 
@@ -198,8 +206,8 @@ def chat(messages: list[dict], context: dict | None, client=None) -> dict:
         raise HTTPException(status_code=400, detail="messages must be non-empty")
     if client is None:
         client = _default_client()
-    model = os.environ.get("KESSLER_AI_MODEL", DEFAULT_MODEL)
-    effort = os.environ.get("KESSLER_AI_EFFORT", DEFAULT_EFFORT)
+    model = setting("MODEL", DEFAULT_MODEL)
+    effort = setting("EFFORT", DEFAULT_EFFORT)
 
     conn = db.get_conn()
     try:
@@ -302,8 +310,8 @@ def chat_stream(messages: list[dict], context: dict | None, client=None):
         raise HTTPException(status_code=400, detail="messages must be non-empty")
     if client is None:
         client = _default_client()
-    model = os.environ.get("KESSLER_AI_MODEL", DEFAULT_MODEL)
-    effort = os.environ.get("KESSLER_AI_EFFORT", DEFAULT_EFFORT)
+    model = setting("MODEL", DEFAULT_MODEL)
+    effort = setting("EFFORT", DEFAULT_EFFORT)
     return _stream_events(client, model, effort, messages, context or {})
 
 
@@ -611,10 +619,10 @@ def watch_pass(conn, client=None) -> dict | None:
     meta_json}) or None on any failure - no credentials, Claude API errors,
     refusal, iteration cap, malformed output. Never raises: the
     scheduled-refresh caller (and the /watchlog/run endpoint) must survive a
-    failed pass. Iteration cap 6 per draft; effort KESSLER_AI_EFFORT or 'low'.
+    failed pass. Iteration cap 6 per draft; effort KESSLER_SI_EFFORT or 'low'.
     """
-    model = os.environ.get("KESSLER_AI_MODEL", DEFAULT_MODEL)
-    effort = os.environ.get("KESSLER_AI_EFFORT", WATCH_DEFAULT_EFFORT)
+    model = setting("MODEL", DEFAULT_MODEL)
+    effort = setting("EFFORT", WATCH_DEFAULT_EFFORT)
     try:
         if client is None:
             client = _default_client()
