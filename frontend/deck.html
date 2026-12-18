@@ -37,7 +37,8 @@ if (/^https?:$/.test(location.protocol)) {
    Slides build on their own as they arrive; a key moves whole slides.
    Keys: -> space down: next · <- up: back · Home/End · F: full screen.
    deck.html is the short cut; deck.html?full adds the slides marked
-   data-extended; ?clean hides the progress line for a recording.
+   data-extended; ?slides=title,gap,audit keeps only the slides named;
+   ?clean hides the progress line for a recording.
    ======================================================================== */
 :root {
   --u: min(100vw / 1600, 100vh / 900);
@@ -1391,7 +1392,15 @@ body.moved .hint { opacity: 0; }
      data-extended (the app live, how it works, the assistant, the simulator,
      the forecast, space weather, the numbers). ?clean hides the progress line. */
   const params = new URLSearchParams(location.search);
-  if (!params.has('full')) {
+  /* ?slides=title,gap,audit keeps only the slides named, in the deck's own order: a
+     cut for one talk or one recording. A name is a slide's id without the "s-". */
+  const named = (params.get('slides') || '').split(',')
+    .map((n) => n.trim().toLowerCase().replace(/^s-/, '')).filter(Boolean);
+  const picked = [...document.querySelectorAll('.slide')]
+    .filter((el) => named.includes(el.id.replace(/^s-/, '')));
+  if (picked.length) {
+    document.querySelectorAll('.slide').forEach((el) => { if (!picked.includes(el)) el.remove(); });
+  } else if (!params.has('full')) {
     document.querySelectorAll('.slide[data-extended]').forEach((el) => el.remove());
   }
   if (params.has('clean')) document.body.classList.add('clean');
@@ -2239,7 +2248,8 @@ body.moved .hint { opacity: 0; }
       const parts = [c['wrong total from a Kessler tool'], c['dead satellite called active'], c['slip by the model']];
       if (parts.every(Number.isFinite) && parts[0] + parts[1] + parts[2] === a.wrong) {
         parts.forEach((n, i) => setV(`au-c${i + 1}`, num(n)));
-        [...$('au-bar').children].forEach((el, i) => { el.style.flex = String(Math.max(parts[i], 0.001)); });
+        const bar = $('au-bar');                   /* not in every cut */
+        if (bar) [...bar.children].forEach((el, i) => { el.style.flex = String(Math.max(parts[i], 0.001)); });
       }
     }
     if (p && p.planted > 0) {

@@ -181,8 +181,9 @@ backend/app/ingestion/                          backend/app/models/
 ```
 
 The slides are a page of the app too: `/deck.html` is a short presentation that reads
-its numbers from the running app, and `/deck.html?full` adds the longer cut. Arrow
-keys move between slides.
+its numbers from the running app, `/deck.html?full` adds the longer cut, and
+`/deck.html?slides=title,gap,audit` shows only the slides named. Arrow keys move
+between slides.
 
 ## API
 
