@@ -413,7 +413,11 @@
     }
     if (until != null) KWatch.svg('line', { x1: x(end), x2: x(end), y1: M.t, y2: H - M.b, class: 'dist__cross' }, svg);
     MATCHES.forEach((m, k) => {          /* last, so no line crosses the words */
-      KWatch.svg('text', { x: M.l, y: M.t + k * rowH + 12, class: 'ax-text match__what' }, svg).textContent = m.what;
+      const t = KWatch.svg('text', { x: M.l, y: M.t + k * rowH + 12, class: 'ax-text match__what' }, svg);
+      t.textContent = m.what;
+      /* a plain box behind the words: Safari paints a text outline over the letters */
+      const b = t.getBBox();
+      svg.insertBefore(KWatch.svg('rect', { x: b.x - 4, y: b.y, width: b.width + 8, height: b.height, class: 'match__what-bg' }), t);
     });
     for (const li of $('case').querySelectorAll('.ev')) {
       const t = momentOf(events[Number(li.dataset.ev)]);

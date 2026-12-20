@@ -13,6 +13,15 @@ if (/^https?:$/.test(location.protocol)) {
                      type: 'font/woff2', crossOrigin: 'anonymous' });
   document.head.appendChild(l);
 }
+/* the slide unit in pixels: a zoomed Safari page sizes text in viewport units from
+   the unzoomed window, so the stylesheet's min(100vw / 1600, 100vh / 900) comes out
+   too big there */
+(function () {
+  const fit = () => document.documentElement.style.setProperty('--u',
+    `${Math.min(window.innerWidth / 1600, window.innerHeight / 900)}px`);
+  fit();
+  window.addEventListener('resize', fit);
+}());
 </script>
 <style>
 /* Vendored fonts: the deck renders the same offline. */
