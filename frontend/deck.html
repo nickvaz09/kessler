@@ -944,10 +944,10 @@ body.moved .hint { opacity: 0; }
 </section>
 
 <!-- HOW IT WORKS ====================================================================== -->
-<section class="slide" data-extended id="s-flow" aria-label="How it works: every hour, from public data to a checked log">
+<section class="slide" data-extended id="s-flow" aria-label="How it works: on each refresh, from public data to a checked log">
   <div class="stage"><div class="pad left" style="align-items:stretch">
     <div class="kicker anim" style="--d:0.05s">How it works</div>
-    <h2 class="h-display anim" style="--d:0.12s">Every hour, from public data<br><span class="dim">to a checked log.</span></h2>
+    <h2 class="h-display anim" style="--d:0.12s">On each refresh, from public data<br><span class="dim">to a checked log.</span></h2>
     <div class="flow anim" style="--d:0.25s">
       <div class="fstep" data-step="1"><i></i><div class="fn">01</div><h3>Download</h3>
         <p>Orbits, the satellite register and official messages. All public.</p></div>
@@ -1081,7 +1081,7 @@ body.moved .hint { opacity: 0; }
         <div class="limit"><span><span data-v="au-nocheck">2,217</span> more numbers had no record to compare with.</span></div>
       </div>
       <div class="anim" style="--d:0.4s">
-        <div class="n"><span data-count="94" data-live="au-caught" data-dur="1700">0</span><small>%</small></div>
+        <div class="n"><span data-count="93.6" data-dec="1" data-live="au-caught" data-dur="1700">0</span><small>%</small></div>
         <p class="what">of <span data-v="au-planted">6,210</span> mistakes planted on purpose were caught by the check.</p>
         <div class="limit"><span><span data-v="au-marked">155</span> more were marked as unchecked and <span data-v="au-missed">240</span> were missed.
           The check was improved on these same logs.</span></div>
@@ -1373,7 +1373,7 @@ body.moved .hint { opacity: 0; }
       <div data-step="1"><h3>Public data is slow.</h3>
         <p>It caught 9 of 9 ships arriving at a space station, but about a day late. Five more arrived before their first data came out.</p></div>
       <div data-step="2"><h3>The check can miss.</h3>
-        <p>It caught 94% of planted mistakes and missed 240. It checks numbers, names and times. It can’t check judgment.</p></div>
+        <p>It caught 93.6% of planted mistakes and missed 240. It checks numbers, names and times. It can’t check judgment.</p></div>
       <div data-step="3"><h3>Public orbits are rough.</h3>
         <p>Against official warnings, its miss distance was 292 m off at the median, and more than 1.4 km off one time in ten.</p></div>
       <div data-step="4"><h3>It is not certified for operations.</h3>
@@ -2315,7 +2315,7 @@ body.moved .hint { opacity: 0; }
       setV('au-planted', num(p.planted));
       setV('au-marked', num(p.marked));
       setV('au-missed', num(p.missed));
-      setLive('au-caught', Math.round(p.caught / p.planted * 100));
+      setLive('au-caught', Math.floor(p.caught / p.planted * 1000) / 10);
     }
     const so = r.socrates;
     if (so && so.pairs > 0) { setV('so-found', num(so.found)); setV('so-pairs', num(so.pairs)); }

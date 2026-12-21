@@ -181,8 +181,8 @@ and an official message replaces it whenever there is one.
 
 **VIGIL.** A model trained on ESA's data to forecast the final collision chance of an
 event from the messages so far. The simple guess is that the latest chance stays the
-same. ESA used it as the baseline of its competition, and only 12 of 97 teams beat
-it. The first attempt here didn't either: a model that predicted the final value
+same. ESA used it as the baseline of its competition, and only 12 of 97 teams matched
+or beat it. The first attempt here didn't either: a model that predicted the final value
 directly was nearly twice as wrong on the events that end high-risk.
 
 The model the app uses repeats the simple guess at or above the high-risk line and
@@ -250,7 +250,7 @@ model.
 
 **Does the check catch mistakes?** Right statements were made wrong on purpose, one
 at a time: a digit changed, or a value swapped with another from the same log. Of
-**6,210 planted mistakes the check caught 94%**, marked 2.5% as unchecked and missed
+**6,210 planted mistakes the check caught 93.6%**, marked 2.5% as unchecked and missed
 3.9%. Speeds, message counts and times are caught nearly always. Satellite names
 (64%) and orbit changes (77%) are the weak spots. The check was improved on these
 same logs, so it may do a little worse on new ones.

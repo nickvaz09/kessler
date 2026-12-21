@@ -9,7 +9,7 @@
 
 ![Kessler's Overview page: a live globe of the tracked objects, the close approaches someone can act on, and the open approach alert](docs/images/kessler-overview.jpg)
 
-Kessler reads the public orbit data around the clock. It finds the close approaches
+On each refresh, Kessler reads the public orbit data. It finds the close approaches
 that matter, says who can do something about each one, notices when a satellite moves
 in beside another one, and writes a short watch log in plain words. Before anyone
 reads that log, a second program with no SI in it looks up every time, distance,
@@ -68,7 +68,7 @@ shows them with the misses next to the hits.
 | Question | Result | What to keep in mind |
 |---|---|---|
 | How often is the SI's watch log right? | **99.4%** of 20,458 statements in 293 logs. 88 of the 113 wrong ones repeated wrong totals from two of Kessler's own tools, both fixed since | 2,217 more numbers had no record to compare with |
-| Does the check catch mistakes? | **94%** of 6,210 mistakes planted on purpose were caught, 2.5% were marked as unchecked and 3.9% were missed | The check was improved on the same logs it is measured on |
+| Does the check catch mistakes? | **93.6%** of 6,210 mistakes planted on purpose were caught, 2.5% were marked as unchecked and 3.9% were missed | The check was improved on the same logs it is measured on |
 | Does the screening agree with the standard tool? | **734 of 734** passes that CelesTrak's SOCRATES lists with STK were found, each within 0.05 s, and 99 in 100 within 19 m (the largest gap was 138 m). All 276 that Kessler found the other way round are in the SOCRATES list | Same orbit data on both sides, so this tests the search and the math |
 | Does it find what the U.S. Space Force warns about? | **479 of 484** official warnings (99%), typically 0.5 s and 292 m off | 129 more warnings had no fresh public orbit data |
 | How often does the approach alert go off? | **2 alerts from 26,332** orbit changes since July 2026: a Russian satellite beside a commercial one, and a cargo ship visiting the space station | |

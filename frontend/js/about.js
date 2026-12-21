@@ -265,7 +265,7 @@
     $('proof').innerHTML = [
       [pct(a.statements - a.wrong, a.statements, 1), `of ${nf(a.statements)} checked statements in its first ${nf(a.logs)} logs were right`],
       [nf(a.wrong), 'were wrong. Most came from two bugs in Kessler’s own tools. The check found them.'],
-      [pct(p.caught, p.planted, 0), `of ${nf(p.planted)} mistakes planted on purpose were caught`],
+      [pct(p.caught, p.planted, 1), `of ${nf(p.planted)} mistakes planted on purpose were caught`],
     ].map(([big, text]) => `<div><dd>${big}</dd><dt>${text}</dt></div>`).join('');
     $('proof').hidden = false;
   }

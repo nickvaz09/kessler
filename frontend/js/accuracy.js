@@ -35,7 +35,7 @@
       const tool = a.causes['wrong total from a Kessler tool'] || 0;
       add(pct(a.statements - a.wrong, a.statements), 'of the SI’s checked statements were right',
         `${n(a.wrong)} of ${n(a.statements)} were wrong in its first ${n(a.logs)} logs. ${n(tool)} of those came from two bugs in Kessler’s own tools, now fixed.`);
-      add(pct(p.caught, p.planted, 0), 'of planted mistakes were caught',
+      add(pct(p.caught, p.planted, 1), 'of planted mistakes were caught',
         `${n(p.planted)} right statements were made wrong on purpose. The check caught ${n(p.caught)}, marked ${n(p.marked)} as unchecked and missed ${n(p.missed)}.`);
     }
     if (r.official_warnings) {
