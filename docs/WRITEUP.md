@@ -62,7 +62,7 @@ Real, always:
   whether it still works.
 - **Close approaches.** Kessler's own screening of those orbits, plus the public
   conjunction messages from Space-Track.
-- **Training data.** 162,634 real messages from ESA's Collision Avoidance Challenge.
+- **Training data.** 162,634 real messages from ESA's Collision Avoidance Challenge, with a fifth of the events held out for testing.
 - **Space weather.** NOAA's live feeds.
 
 Example data, always labeled:
@@ -158,10 +158,12 @@ and cargo ships at a space station are kept and marked as expected.
 changes, the rule raised **2 alerts**: COSMOS 2612 beside ICEYE-X36,
 and a cargo ship at the space station. With much looser limits (2°, 5 km, 3,000 km)
 it would have raised 147. An alert is only useful if a person has time to read it.
+That history has gaps: three of the station arrivals below came while Kessler was not
+downloading, so it raised no alert for them.
 
 **Does it catch what it should?** Fourteen crew and cargo ships that flew to a space
 station between February and November 2026 were looked up. Nine had public orbit data
-before they arrived, and the rule caught **9 of 9**. But the alert came about a day after arrival, and the other five arrived
+before they arrived, and the rule, replayed on Space-Track's published orbit history, caught **9 of 9**. But the alert came about a day after arrival, and the other five arrived
 before their first data came out. That is the limit of public data: it catches slow
 approaches, not fast ones.
 
@@ -201,7 +203,7 @@ answer, published as a preprint
 
 - The best version scores 0.661 against 0.694 (lower is better): 4.7% better, with a
   range from 14.0% better to 3.6% worse. The gain could still be luck.
-- As a false-alarm filter it helps: 24% of the simple guess's false alarms removed,
+- As a false-alarm filter it helps, in a post-hoc check: 24% of the simple guess's false alarms removed,
   96% of its real warnings kept. The latest chance alone removes 10%.
 - Early warning was tried and left out. It does not clearly beat the latest chance.
 

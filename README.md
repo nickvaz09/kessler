@@ -69,10 +69,10 @@ shows them with the misses next to the hits.
 |---|---|---|
 | How often is the SI's watch log right? | **99.4%** of 20,458 statements in 293 logs. 88 of the 113 wrong ones repeated wrong totals from two of Kessler's own tools, both fixed since | 2,217 more numbers had no record to compare with |
 | Does the check catch mistakes? | **93.6%** of 6,210 mistakes planted on purpose were caught, 2.5% were marked as unchecked and 3.9% were missed | The check was improved on the same logs it is measured on |
-| Does the screening agree with the standard tool? | **734 of 734** passes that CelesTrak's SOCRATES lists with STK were found, each within 0.05 s, and 99 in 100 within 19 m (the largest gap was 138 m). All 276 that Kessler found the other way round are in the SOCRATES list | Same orbit data on both sides, so this tests the search and the math |
+| Does the screening agree with the standard tool? | **734 of 734** comparable passes that CelesTrak's SOCRATES lists with STK were found, each within 0.05 s, and 99 in 100 within 19 m (the largest gap was 138 m). All 276 that Kessler found the other way round are in the SOCRATES list | Same orbit data on both sides, so this tests the search and the math |
 | Does it find what the U.S. Space Force warns about? | **479 of 484** official warnings (99%), typically 0.5 s and 292 m off | 129 more warnings had no fresh public orbit data |
-| How often does the approach alert go off? | **2 alerts from 26,332** orbit changes: a Russian satellite beside a commercial one, and a cargo ship visiting the space station | |
-| Does it catch a known arrival? | **9 of 9** ships whose orbit was public before they reached a space station | Public data is slow. The alert came about a day after arrival, and 5 more ships arrived before their first data came out |
+| How often does the approach alert go off? | **2 alerts from 26,332** orbit changes: a Russian satellite beside a commercial one, and a cargo ship visiting the space station | The record has gaps: 3 of the 9 arrivals in the next row came while Kessler was not downloading, so it raised no alert for them |
+| Does it catch a known arrival? | **9 of 9** ships whose orbit was public before they reached a space station, in a replay of Space-Track's published orbit history | Public data is slow. The alert came about a day after arrival, and 5 more ships arrived before their first data came out |
 | Is "can steer" right? | **3 of 8,729** pieces of debris and rocket stages were wrongly marked (0.03%), and 0 of 501 dead satellites | Many working satellites never move, so "never seen to steer" is not "can't" |
 | Is the forecast better than no forecast? | **21% less error** than assuming the latest chance stays the same, on 2,586 events kept out of training | About even on the 76 high-risk events. On ESA's official test the gain could still be luck (see Research) |
 
@@ -286,7 +286,7 @@ kept as a git bundle that editors and reviewers can ask for, and
   with confidence. The first version got 0.682. The second, with its decision line
   set for the test's published mix of events, got 0.661: 4.7% better, with a range
   from 14.0% better to 3.6% worse, so the gain could still be luck.
-- As a false-alarm filter it helps: it removes 24% of the simple guess's false
+- As a false-alarm filter it helps, in a post-hoc check: it removes 24% of the simple guess's false
   alarms and keeps 96% of its real warnings. The latest chance alone, used the same
   way, removes 10%.
 - Early warning (VIGIL-E) was tried and left out: it does not clearly beat the
