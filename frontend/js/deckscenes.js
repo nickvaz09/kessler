@@ -314,7 +314,7 @@
   /* x starboard, y forward (the direction of flight), z up (away from Earth);
      metres, from NASA's reference figures: a 109 m truss, eight 35 m solar
      wings of two blankets each, the S1/P1 radiators, the US and Russian
-     modules (Nauka since July 2021), Crew Dragon Endurance on Harmony's
+     modules (Nauka since 2021), Crew Dragon Endurance on Harmony's
      forward port and Soyuz MS-19 on Rassvet, below Zarya. */
   function issModel() {
     const P = [];

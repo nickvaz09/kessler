@@ -123,7 +123,7 @@ anything. Kessler adds that to every event:
 - **Operator.** One of the two is a working satellite, but it was never seen to move.
 - **Nobody.** Debris, rocket stages and dead satellites. The pair can only be watched.
 
-Of the 613 official public warnings stored from July to December 2026, 600 had no
+Of the 613 official public warnings stored by 17 December 2026, 600 had no
 working satellite in them (`scripts/validation/official_warnings.py`). On 17 December
 2026 there were 55 critical events. In 32 of them, nobody could act. The lists, the
 wall and the log all lead with the other 23.
@@ -155,7 +155,7 @@ one series or one launch are left out, because fleets fly together on purpose. C
 and cargo ships at a space station are kept and marked as expected.
 
 **How often does it go off?** Run over all the history Kessler holds, 26,332 orbit
-changes since July 2026, the rule raised **2 alerts**: COSMOS 2612 beside ICEYE-X36,
+changes, the rule raised **2 alerts**: COSMOS 2612 beside ICEYE-X36,
 and a cargo ship at the space station. With much looser limits (2°, 5 km, 3,000 km)
 it would have raised 147. An alert is only useful if a person has time to read it.
 

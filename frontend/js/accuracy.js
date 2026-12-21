@@ -55,7 +55,7 @@
         `But public orbit data is slow: the alert usually came ${Math.round(v.hours_from_arrival_to_alert_median)} hours after the ship arrived, and ${n(v.ships - v.seen_before_arrival)} more ships got there before their first data came out.`);
       const real = rec.alerts.filter((a) => !a.expected);
       const visits = rec.alerts.length - real.length;
-      add(n(rec.alerts.length), `alerts from ${n(rec.orbit_changes)} orbit changes since July`,
+      add(n(rec.alerts.length), `alerts from ${n(rec.orbit_changes)} orbit changes`,
         `${real.map((a) => esc(a.mover)).join(', ') || 'None'} moved in next to another operator’s satellite. The other${visits === 1 ? ' was a ship' : 's were ships'} arriving at a space station.`);
     }
     if (r.steering) {

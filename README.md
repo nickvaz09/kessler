@@ -28,7 +28,7 @@ Kessler is free, open source and runs on a laptop.
   which have their own teams. Official conjunction messages from Space-Track are used
   first wherever they exist.
 - **Says who can act.** Most official warnings are between two objects nobody can move:
-  in 600 of the 613 stored from July to December 2026, neither object was a working
+  in 600 of the 613 stored by 17 December 2026, neither object was a working
   satellite. Kessler reads the public satellite register and each satellite's own orbit
   history and sorts every event into *can steer*, *works but was never seen to steer*
   or *nobody*. On 17 December 2026, 32 of the 55 critical events were between objects
@@ -71,7 +71,7 @@ shows them with the misses next to the hits.
 | Does the check catch mistakes? | **93.6%** of 6,210 mistakes planted on purpose were caught, 2.5% were marked as unchecked and 3.9% were missed | The check was improved on the same logs it is measured on |
 | Does the screening agree with the standard tool? | **734 of 734** passes that CelesTrak's SOCRATES lists with STK were found, each within 0.05 s, and 99 in 100 within 19 m (the largest gap was 138 m). All 276 that Kessler found the other way round are in the SOCRATES list | Same orbit data on both sides, so this tests the search and the math |
 | Does it find what the U.S. Space Force warns about? | **479 of 484** official warnings (99%), typically 0.5 s and 292 m off | 129 more warnings had no fresh public orbit data |
-| How often does the approach alert go off? | **2 alerts from 26,332** orbit changes since July 2026: a Russian satellite beside a commercial one, and a cargo ship visiting the space station | |
+| How often does the approach alert go off? | **2 alerts from 26,332** orbit changes: a Russian satellite beside a commercial one, and a cargo ship visiting the space station | |
 | Does it catch a known arrival? | **9 of 9** ships whose orbit was public before they reached a space station | Public data is slow. The alert came about a day after arrival, and 5 more ships arrived before their first data came out |
 | Is "can steer" right? | **3 of 8,729** pieces of debris and rocket stages were wrongly marked (0.03%), and 0 of 501 dead satellites | Many working satellites never move, so "never seen to steer" is not "can't" |
 | Is the forecast better than no forecast? | **21% less error** than assuming the latest chance stays the same, on 2,586 events kept out of training | About even on the 76 high-risk events. On ESA's official test the gain could still be luck (see Research) |
