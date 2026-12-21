@@ -158,8 +158,8 @@ and cargo ships at a space station are kept and marked as expected.
 changes, the rule raised **2 alerts**: COSMOS 2612 beside ICEYE-X36,
 and a cargo ship at the space station. With much looser limits (2°, 5 km, 3,000 km)
 it would have raised 147. An alert is only useful if a person has time to read it.
-That history has gaps: three of the station arrivals below came while Kessler was not
-downloading, so it raised no alert for them.
+That history has gaps: of the nine station arrivals below, four came after it began, and
+Kessler alerted on one, the cargo ship. It was not downloading for the other three.
 
 **Does it catch what it should?** Fourteen crew and cargo ships that flew to a space
 station between February and November 2026 were looked up. Nine had public orbit data
